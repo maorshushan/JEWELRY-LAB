@@ -16,7 +16,7 @@ import { thumbnail } from "./export/exporters";
 import { useRuntime } from "./runtime";
 import { surprise } from "./ui/surprise";
 import { designFromHash } from "./storage/share";
-import { describeSize } from "./data/sizes";
+import { kindInfo } from "./data/kinds";
 import { metalById } from "./data/materials";
 import { STARTERS } from "./data/presets";
 import { Icons, UI } from "./ui/icons";
@@ -144,7 +144,7 @@ function Editor() {
     if (st.ui.tab === t && st.ui.sheet !== "closed" && window.innerWidth <= 820) st.setUI({ sheet: "closed" });
     else st.setUI({ tab: t, sheet: st.ui.sheet === "closed" ? "half" : st.ui.sheet });
   };
-  const size = describeSize(design.shape.innerDiameter);
+  const sizeLine = kindInfo(design).long(design.shape.innerDiameter);
 
   return (
     <div className={"app sheet-" + ui.sheet}>
@@ -173,7 +173,7 @@ function Editor() {
         <div className="stage">
           <Viewer />
           <div className="stage-overlay top">
-            <span className="jl-readout stage-readout"><b>{metalById(design.metal.id).name}</b> US {size.us} · EU {size.eu} · {design.shape.innerDiameter.toFixed(2)} mm</span>
+            <span className="jl-readout stage-readout"><b>{metalById(design.metal.id).name}</b> {sizeLine}</span>
             {ui.placing && <span className="pill glass accent">Tap the ring to place a stone · <button className="link" onClick={() => useStore.getState().setUI({ placing: false })}>Done</button></span>}
           </div>
           <div className="stage-overlay bottom">

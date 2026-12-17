@@ -31,7 +31,7 @@ with **Open** on the home page, or when you drop the file onto the page.
 | `format` | Always `"jewelry-lab/piece"`. This is how the app recognises the file. |
 | `version` | Format version, currently `1`. The app still opens a file from a newer version: it reads the fields it knows and ignores the rest. |
 | `savedAt` | When the file was written (ISO 8601). |
-| `piece.type` | The kind of jewelry. Only `"ring"` exists so far. |
+| `piece.type` | The kind of jewelry: `"ring"`, `"bracelet"` or `"hoops"`. Same as `design.kind`. |
 | `piece.name` | The piece's name. It takes precedence over `design.name`. |
 | `piece.design` | The design itself (below). |
 | `piece.thumbnail` | Optional. A small JPEG preview as a data URL. It may be `null`. |
@@ -64,7 +64,8 @@ with **Open** on the home page, or when you drop the file onto the page.
 }
 ```
 
-- **shape**: the base band. `innerDiameter` sets the ring size (US 7 is 17.3 mm). `width` and `thickness` are measured at the bottom of the ring, and `topWidth` and `topThickness` at the top. `dome`, `innerComfort` and `edge` are profile exponents: below 1 gives a boxier profile, 1 a round one. `flatTop` shaves a signet face flat, in mm.
+- **kind**: `"ring"` (the default when missing), `"bracelet"` or `"hoops"`. Bracelets and hoops are built on the same band as rings.
+- **shape**: the base band. `innerDiameter` sets the ring size (US 7 is 17.3 mm); for a bracelet it is the inside width the wide way, for hoops the inside diameter of one hoop. `oval` (1 or more, default 1) squashes the band top to bottom by that ratio. `gap` (mm, default 0) opens the band, as in a cuff or a hoop, centred at `gapAt` degrees (90 is the top, 270 the bottom). `post` (mm) adds an ear post of that diameter across the opening of a hoop. `width` and `thickness` are measured at the bottom of the ring, and `topWidth` and `topThickness` at the top. `dome`, `innerComfort` and `edge` are profile exponents: below 1 gives a boxier profile, 1 a round one. `flatTop` shaves a signet face flat, in mm.
 - **filters**: applied in order, from top to bottom. `type` is a filter id: `stamp`, `fluid`, `melt`, `twist`, `wave`, `crystal`, `hammered`, `organic`, `noise`, `ripple`, `rope`, `pattern` or `glitch`. A filter falls back to its default for any parameter that `params` leaves out.
   - Stamp `glyph` is a symbol character, `"text"` (which uses `params.text`), or `"custom"` (which uses `params.mask`).
   - `mask` is a 1-bit image: `m1:<size>:<base64>`. The base64 is raw-deflated bits, row by row from the top-left, least significant bit first. A 1 means stamped.

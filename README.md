@@ -7,8 +7,11 @@ A browser-based studio for designing rings. Shape a band, stack creative filters
 ## Features
 
 - **Home page**: all your pieces as cards with thumbnails, collections, search, sort (recent or A–Z), and per-piece actions (rename, duplicate, download as `.jlab`, move to a collection, delete). Open `.jlab` files or restore backups (button or drag and drop), and ten starter designs to remix.
-- **New piece**: choose the type of jewelry (rings now; pendants, earrings, hoops and bracelets are on the way), a base shape or starter design, ring size, metal, name and collection. Your last choices are remembered.
+- **New piece**: choose the type of jewelry (ring, bracelet or hoop earrings; pendants and stud/drop earrings are on the way), a base shape or starter design, size, metal, name and collection. Your last choices are remembered for each type.
 - **Base rings**: comfort, flat, D-shape, round and square wire, knife edge, concave, wide cigar, tapered solitaire, signets (small round, oval, square, large chunky, pinky), and statement shapes (bold dome, saddle). Every dimension can be edited in millimetres.
+- **Bracelets**: closed bangles (classic, round wire, flat, chunky, stacking) and open cuffs (wide, wire, tapered), in sizes XS to XL or any inside width, with an oval shape and an adjustable opening. The Size tab explains how to measure a hand for a bangle and a wrist for a cuff.
+- **Hoop earrings**: hoops (classic, tube, flat, large thin, graduated) and huggies from 6 to 70 mm, with an ear post (0.8 mm by default) across the opening and an oval option. Weight and metal cost cover the pair.
+- All filters, stones, inlays, metals, renders and exports work on every type of jewelry. The camera, floor and shadow scale to the size of the piece.
 - **Filter stack**: live and reorderable. Every filter has its own parameters that update in real time, plus an angular *region* (whole ring, top, bottom, sides…):
   - Liquid Metal (with an animated *Live flow*), Dripping Coat, Twist, Wave Band, Ripples
   - Crystal Facets, Hammered, Organic Cells, Rough Noise / lava, Rope Braid, Glitch
@@ -79,7 +82,7 @@ Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postproces
 ## Roadmap
 
 - One-off engravings on the outside or inside of the band, draggable like stones
-- Pendants (for a necklace or earrings), bracelets, and hoop earrings in different sizes and thicknesses
+- Pendants (for a necklace) and stud or drop earrings, which need a geometry engine of their own rather than a band
 - Merging stone settings with the band into one solid for casting
 - Running filters in a web worker for smoother editing on slower phones
 

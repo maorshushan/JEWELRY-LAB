@@ -4,6 +4,7 @@ import { Bloom, EffectComposer, ToneMapping } from "@react-three/postprocessing"
 import { ToneMappingMode } from "postprocessing";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import type { RingBuild } from "../geometry/ring";
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from "three-mesh-bvh";
 import { isMobileDevice, useStore } from "../store";
 import { ENVS, useRuntime } from "../runtime";
@@ -43,6 +44,46 @@ function StudioEnvironment() {
   return <color attach="background" args={[env.background]} />;
 }
 
+/** Outer radius of the piece in the ring plane, mm. A ring is about 11, a bangle about 37. */
+function pieceRadius(build: RingBuild | null) {
+  if (!build) return 11;
+  let r = 0;
+  const p = build.positions;
+  for (let i = 0; i < p.length; i += 3) r = Math.max(r, p[i] * p[i] + p[i + 1] * p[i + 1]);
+  return Math.sqrt(r);
+}
+/** How much bigger than a ring the piece is: scales the camera distance, floor and shadow. */
+const frameScale = (r: number) => Math.max(0.8, r / 11);
+
+/**
+ * Pull the camera in or out when the piece's size changes a lot (opening a bracelet after a
+ * ring, or dragging a hoop from 10 to 60 mm), keeping the direction the user is looking from.
+ */
+function AutoFrame() {
+  const build = useRuntime((s) => s.build);
+  const projectId = useStore((s) => s.projectId);
+  const { camera, controls } = useThree();
+  const framed = useRef<{ r: number; id: string | null } | null>(null);
+  useEffect(() => {
+    if (!build) return;
+    const r = pieceRadius(build);
+    const f = framed.current;
+    const changed = !f || f.id !== projectId || r / f.r > 1.3 || f.r / r > 1.3;
+    if (!changed) return;
+    framed.current = { r, id: projectId };
+    if (!f && r < 15) return; // a ring on first load: keep the default view
+    const ctl = controls as unknown as { target: THREE.Vector3; update(): void } | null;
+    const target = ctl?.target ?? new THREE.Vector3();
+    const dir = camera.position.clone().sub(target);
+    if (dir.lengthSq() < 1e-6) dir.set(0.55, 0.26, 0.8);
+    const dist = 6.2 * r * (isMobileDevice ? 1.2 : 1);
+    target.set(0, 0, 0);
+    camera.position.copy(dir.normalize().multiplyScalar(dist));
+    ctl?.update();
+  }, [build, projectId, camera, controls]);
+  return null;
+}
+
 function Floor() {
   const build = useRuntime((s) => s.build);
   const envId = useStore((s) => s.ui.envId);
@@ -54,6 +95,7 @@ function Floor() {
     for (let i = 1; i < p.length; i += 3) if (p[i] < min) min = p[i];
     return min - 0.02;
   }, [build]);
+  const k = useMemo(() => frameScale(pieceRadius(build)), [build]);
   const sweep = useMemo(() => sweepGeometry(), []);
   useEffect(() => () => sweep.dispose(), [sweep]);
   const sweepRef = useRef<THREE.Mesh>(null);
@@ -73,10 +115,10 @@ function Floor() {
   });
   return (
     <group position={[0, y, 0]}>
-      <mesh ref={sweepRef} geometry={sweep} receiveShadow>
+      <mesh ref={sweepRef} geometry={sweep} receiveShadow scale={Math.max(1, k)}>
         <meshStandardMaterial color={env.floor} roughness={0.92} metalness={0} side={THREE.DoubleSide} />
       </mesh>
-      <ContactShadows position={[0, 0.02, 0]} scale={60} far={20} blur={2.2} opacity={0.65} resolution={isMobileDevice ? 256 : 512} frames={Infinity} />
+      <ContactShadows position={[0, 0.02, 0]} scale={60 * k} far={20 * k} blur={2.2} opacity={0.65} resolution={isMobileDevice ? 256 : 512} frames={Infinity} />
     </group>
   );
 }
@@ -150,7 +192,7 @@ export function Viewer() {
     <div className="viewer" ref={wrapRef}>
       <Canvas
         dpr={isMobileDevice ? [1, 1.75] : [1, 2]}
-        camera={{ position: isMobileDevice ? [44, 20, 66] : [36, 17, 54], fov: 30, near: 0.5, far: 1000 }}
+        camera={{ position: isMobileDevice ? [44, 20, 66] : [36, 17, 54], fov: 30, near: 0.5, far: 5000 }}
         gl={{ antialias: !isMobileDevice, preserveDrawingBuffer: true, powerPreference: "high-performance" }}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -165,7 +207,8 @@ export function Viewer() {
           <PreviewStones />
         </Suspense>
         <Floor />
-        <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={14} maxDistance={160} maxPolarAngle={Math.PI / 2 - 0.03} autoRotate={autoRotate} autoRotateSpeed={1.2} target={[0, 0, 0]} />
+        <AutoFrame />
+        <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={8} maxDistance={700} maxPolarAngle={Math.PI / 2 - 0.03} autoRotate={autoRotate} autoRotateSpeed={1.2} target={[0, 0, 0]} />
         <Interaction container={wrapRef} />
         {!low && <Effects />}
       </Canvas>

@@ -1,5 +1,6 @@
 import type { Design } from "../types";
-import { BASE_RINGS, baseShape, makeFilter, makeStone } from "../data/presets";
+import { baseShape, basesFor, makeFilter, makeStone } from "../data/presets";
+import { kindOf } from "../data/kinds";
 import { FILTERS } from "../geometry/filters";
 import { GEMS, METALS } from "../data/materials";
 import { CUTS } from "../gems/cuts";
@@ -7,7 +8,8 @@ import { CUTS } from "../gems/cuts";
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
 export function surprise(current: Design): Design {
-  const base = pick(BASE_RINGS);
+  const kind = kindOf(current);
+  const base = pick(basesFor(kind));
   const shape = baseShape(base.id, current.shape.innerDiameter);
   const pool = ["fluid", "melt", "twist", "wave", "crystal", "hammered", "organic", "noise", "ripple", "rope", "pattern", "glitch"];
   const n = 1 + Math.floor(Math.random() * 2.4);
@@ -26,14 +28,14 @@ export function surprise(current: Design): Design {
   });
   const metal = pick(METALS.filter((m) => m.group !== "Base metals" || Math.random() < 0.3));
   const stones = [];
-  if (Math.random() < 0.6) {
+  if (kind === "ring" && Math.random() < 0.6) {
     const gem = pick(GEMS);
     const cut = gem.kind === "pearl" ? "pearl" : gem.kind === "faceted" ? pick(CUTS.filter((c) => c.id !== "pearl" && c.id !== "cabochon")).id : "cabochon";
     stones.push(makeStone({ gem: gem.id, cut, size: 3 + Math.random() * 4, setting: pick(["prong4", "prong6", "bezel", "flush"] as const) }));
   }
   return {
     ...current,
-    name: pick(["Nebula", "Tidal", "Ember", "Glacier", "Orbit", "Mirage", "Lumen", "Solstice", "Fable", "Velvet Storm"]) + " Ring",
+    name: pick(["Nebula", "Tidal", "Ember", "Glacier", "Orbit", "Mirage", "Lumen", "Solstice", "Fable", "Velvet Storm"]) + " " + { ring: "Ring", bracelet: base.group === "Cuffs" ? "Cuff" : "Bangle", hoops: "Hoops" }[kind],
     shape,
     filters,
     stones,

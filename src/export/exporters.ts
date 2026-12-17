@@ -12,12 +12,15 @@ import { inlayGeometry, inlayMaterialParams } from "../scene/inlayMaterial";
 import { stoneMatrix } from "../scene/Stones";
 import { useRuntime } from "../runtime";
 import { useStore } from "../store";
+import { kindInfo } from "../data/kinds";
 
 export interface ExportParts {
   build: RingBuild;
   ring: THREE.BufferGeometry;
   settings: THREE.BufferGeometry[]; // already in ring space (mm)
   settingMetals: (string | null)[]; // per setting: its own metal id, or null for the band's metal
+  /** how many of `settings` (at the end) are extra metal parts of the piece itself, like a hoop's ear post */
+  extraCount: number;
   stones: { geometry: THREE.BufferGeometry; gem: string; color?: string }[];
   inlays: { geometry: THREE.BufferGeometry; material: string; color?: string; inlay: Inlay }[];
 }
@@ -48,7 +51,15 @@ export function buildParts(design: Design, res: Resolution = "export"): ExportPa
     }
   }
   const inlays = build.inlayMeshes.map((im) => ({ geometry: inlayGeometry(im), material: im.inlay.material, color: im.inlay.color, inlay: im.inlay }));
-  return { build, ring, settings, settingMetals, stones, inlays };
+  for (const x of build.extras) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(x.positions, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(x.normals, 3));
+    g.setIndex(new THREE.BufferAttribute(x.index, 1));
+    settings.push(g);
+    settingMetals.push(null);
+  }
+  return { build, ring, settings, settingMetals, stones, inlays, extraCount: build.extras.length };
 }
 
 const vol = (g: THREE.BufferGeometry) => Math.abs(meshVolume(g.attributes.position.array, g.index ? g.index.array : null));
@@ -62,21 +73,24 @@ export interface WeightReport {
   stoneCount: number;
   minWall: number;
   dims: { x: number; y: number; z: number };
+  pieces: number; // 2 for earrings: every figure covers the pair
   byMetal: { id: string; name: string; grams: number }[];
 }
 
 export function weightReport(design: Design): WeightReport {
   const parts = buildParts(design, "normal");
-  const bandMm3 = vol(parts.ring);
+  const nSet = parts.settings.length - parts.extraCount;
+  const pieces = kindInfo(design).pair ? 2 : 1;
+  const bandMm3 = (vol(parts.ring) + parts.settings.slice(nSet).reduce((a, g) => a + vol(g), 0)) * pieces;
   // prongs and bezels sink ~0.6 mm into the band; subtract a small overlap allowance
-  const settingsMm3 = parts.settings.reduce((a, g) => a + vol(g), 0) * 0.88;
+  const settingsMm3 = parts.settings.slice(0, nSet).reduce((a, g) => a + vol(g), 0) * 0.88 * pieces;
   const metalMm3 = bandMm3 + settingsMm3;
   const density = metalById(design.metal.id).density;
   let carats = 0, count = 0;
   for (const s of design.stones) {
     const n = s.mirror ? 2 : 1;
-    carats += caratWeight(s.cut, s.size, gemById(s.gem).density) * n;
-    count += n;
+    carats += caratWeight(s.cut, s.size, gemById(s.gem).density) * n * pieces;
+    count += n * pieces;
   }
   const box = new THREE.Box3().setFromBufferAttribute(parts.ring.attributes.position as THREE.BufferAttribute);
   for (const g of parts.settings) {
@@ -87,7 +101,7 @@ export function weightReport(design: Design): WeightReport {
   const report: WeightReport = {
     bandMm3, settingsMm3, metalMm3,
     grams: (metalMm3 / 1000) * density,
-    carats, stoneCount: count,
+    carats, stoneCount: count, pieces,
     minWall: minWall(parts.build),
     dims: { x: size.x, y: size.y, z: size.z },
     byMetal: METALS.map((m) => ({ id: m.id, name: m.name, grams: (metalMm3 / 1000) * m.density })),

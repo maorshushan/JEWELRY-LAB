@@ -8,4 +8,4 @@ This repository is **public**.
 - Keep `LICENSE` (MIT) and the README's *License / Third-party* section accurate. When you add a dependency or a third-party asset, check its license is MIT-compatible, list it under Third-party if it needs attribution, and include its license file next to bundled assets (as in `public/hdr/LICENSE-mobicat.txt`).
 - Never commit secrets, personal data, email addresses, or local machine paths.
 - The app UI is English only. The product name is written "JEWELRY LAB", credited "by Maor Shushan".
-- Before committing, run `npx tsc --noEmit -p .` and `npm run build`.
+- Before committing, run `npx tsc -b` and `npm run build`. (`tsc -p .` checks nothing here, because the root tsconfig only has project references.)

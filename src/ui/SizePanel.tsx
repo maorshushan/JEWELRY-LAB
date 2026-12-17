@@ -2,8 +2,136 @@ import { useEffect, useState } from "react";
 import { useStore } from "../store";
 import { SIZE_TABLE, describeSize } from "../data/sizes";
 import { Section, Slider } from "./controls";
+import { KINDS, kindOf } from "../data/kinds";
 
 export function SizePanel() {
+  const kind = useStore((s) => kindOf(s.design));
+  if (kind === "bracelet") return <BraceletSize />;
+  if (kind === "hoops") return <HoopSize />;
+  return <RingSize />;
+}
+
+// Hand circumference (around the knuckles, thumb tucked in) a closed bangle has to slip over,
+// and wrist circumference for cuffs. Inside widths are for a slightly oval bangle.
+const BANGLE_TABLE = [
+  { size: "XS", d: 54, hand: "170–180", wrist: "13–14" },
+  { size: "S", d: 58, hand: "180–195", wrist: "14–15.5" },
+  { size: "M", d: 62, hand: "195–205", wrist: "15.5–17" },
+  { size: "L", d: 66, hand: "205–215", wrist: "17–18.5" },
+  { size: "XL", d: 70, hand: "215–225", wrist: "18.5–20" },
+];
+
+function BraceletSize() {
+  const shape = useStore((s) => s.design.shape);
+  const mutate = useStore((s) => s.mutate);
+  const info = KINDS.bracelet;
+  const d = shape.innerDiameter;
+  const cuff = (shape.gap ?? 0) > 0;
+  const setD = (v: number) => mutate((x) => void (x.shape.innerDiameter = v), "size");
+  const oval = shape.oval ?? 1;
+  // perimeter of the inside ellipse (Ramanujan)
+  const a = d / 2, b = d / 2 / oval;
+  const h = ((a - b) / (a + b)) ** 2;
+  const around = Math.PI * (a + b) * (1 + (3 * h) / (10 + Math.sqrt(4 - 3 * h)));
+  return (
+    <div className="panel">
+      <Section title="Your size">
+        <div className="size-hero">
+          <div><b>{info.short(d).split(" · ")[0]}</b><span>Size</span></div>
+          <div><b>{d.toFixed(1)}</b><span>Inside width, mm</span></div>
+          <div><b>{(around / 10).toFixed(1)}</b><span>Inside around, cm</span></div>
+        </div>
+        <Slider label="Inside width" value={d} min={info.range[0]} max={info.range[1]} step={info.range[2]} unit="mm" onChange={setD} />
+        <p className="hint">{cuff
+          ? "This is a cuff: it goes on sideways over the narrow part of the wrist, so size it to the wrist and leave about 2.5 cm for the opening."
+          : "This is a closed bangle: it has to slip over your hand, so size it to your hand, not your wrist."}</p>
+      </Section>
+      <Section title="Size chart">
+        <div className="table-wrap">
+          <table className="size-table">
+            <thead>
+              <tr><th>Size</th><th>Inside mm</th><th>Hand cm</th><th>Wrist cm</th></tr>
+            </thead>
+            <tbody>
+              {BANGLE_TABLE.map((r) => (
+                <tr key={r.size} className={Math.abs(r.d - d) < 2 ? "active" : ""} onClick={() => setD(r.d)}>
+                  <td>{r.size}</td><td>{r.d}</td><td>{(+r.hand.split("–")[0] / 10).toFixed(1)}–{(+r.hand.split("–")[1] / 10).toFixed(1)}</td><td>{r.wrist}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="hint">Tap a row to use that size. Bangle sizes vary between makers; these are typical values.</p>
+      </Section>
+      <Section title="How to measure">
+        <ol className="guide">
+          <li><b>Bangle (closed).</b> Tuck your thumb into your palm as if putting a bangle on, and wrap a tape or string around the widest part of your hand, over the knuckles. Find that number in the "Hand cm" column.</li>
+          <li><b>Cuff (open).</b> Wrap a tape around your wrist just below the wrist bone. Find it in the "Wrist cm" column. The opening sits on the inside of the wrist.</li>
+          <li><b>Measure a bangle that fits.</b> Measure the inside width of one you already wear, the wide way, edge to edge.</li>
+        </ol>
+        <div className="tips">
+          <b>Tips for a good fit</b>
+          <ul>
+            <li>Between sizes, a bangle should go up a size (it must pass the hand); a cuff can go down, since it bends a little.</li>
+            <li>Wide or heavy bangles feel tighter: add 1–2 mm inside.</li>
+            <li>A slightly oval bangle (Oval 1.1–1.15 in the Shape tab) sits closer on the wrist than a round one.</li>
+          </ul>
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+function HoopSize() {
+  const d = useStore((s) => s.design.shape.innerDiameter);
+  const mutate = useStore((s) => s.mutate);
+  const info = KINDS.hoops;
+  const setD = (v: number) => mutate((x) => void (x.shape.innerDiameter = v), "size");
+  const rows = [
+    { d: 8, look: "Huggie: hugs the lobe, for a second or third piercing" },
+    { d: 12, look: "Small huggie: snug on the lobe" },
+    { d: 15, look: "Small hoop: everyday, sits just below the lobe" },
+    { d: 20, look: "Classic: the most worn size" },
+    { d: 30, look: "Medium: noticeable, still light" },
+    { d: 40, look: "Large: reaches toward the jaw" },
+    { d: 60, look: "Statement: keep the wire thin to save weight" },
+  ];
+  return (
+    <div className="panel">
+      <Section title="Hoop size">
+        <div className="size-hero">
+          <div><b>{d.toFixed(0)}</b><span>Inside, mm</span></div>
+          <div><b>×2</b><span>A pair</span></div>
+        </div>
+        <Slider label="Inside diameter" value={d} min={info.range[0]} max={info.range[1]} step={info.range[2]} unit="mm" onChange={setD} />
+      </Section>
+      <Section title="Size guide">
+        <div className="table-wrap">
+          <table className="size-table">
+            <thead><tr><th>Inside mm</th><th>How it looks</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.d} className={Math.abs(r.d - d) < 1 ? "active" : ""} onClick={() => setD(r.d)}>
+                  <td>{r.d}</td><td style={{ textAlign: "left" }}>{r.look}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="tips">
+          <b>Tips</b>
+          <ul>
+            <li>Hold a coin or ruler against your lobe in a mirror to see how a size will hang.</li>
+            <li>Big hoops get heavy fast: above 40 mm, keep the tube under 2.5 mm or make it hollow when casting.</li>
+            <li>The ear post is 0.8 mm by default, the standard 20 gauge.</li>
+          </ul>
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+function RingSize() {
   const d = useStore((s) => s.design.shape.innerDiameter);
   const mutate = useStore((s) => s.mutate);
   const size = describeSize(d);

@@ -1,21 +1,24 @@
 import { useStore } from "../store";
-import { BASE_RINGS, STARTERS, baseShape } from "../data/presets";
+import { STARTERS, baseShape, basesFor } from "../data/presets";
+import { KINDS, kindOf } from "../data/kinds";
 import { Section, Slider, Toggle } from "./controls";
 import { describeSize, diameterToUs, usToDiameter } from "../data/sizes";
 import type { ShapeParams } from "../types";
 
 export function ShapePanel() {
   const shape = useStore((s) => s.design.shape);
+  const kind = useStore((s) => kindOf(s.design));
+  const info = KINDS[kind];
+  const wide = kind === "bracelet";
   const mutate = useStore((s) => s.mutate);
   const set = <K extends keyof ShapeParams>(k: K, v: ShapeParams[K]) =>
     mutate((d) => {
       d.shape[k] = v;
     }, "shape-" + k);
   const size = describeSize(shape.innerDiameter);
-  const groups = ["Bands", "Signets", "Statement"] as const;
   return (
     <div className="panel">
-      <Section title="Start from a design" open={false}>
+      {kind === "ring" && <Section title="Start from a design" open={false}>
         <div className="chips">
           {STARTERS.map((st) => (
             <button key={st.id} className="chip" onClick={() => useStore.getState().setDesign({ ...st.make(), shape: { ...st.make().shape, innerDiameter: shape.innerDiameter } })}>
@@ -23,19 +26,19 @@ export function ShapePanel() {
             </button>
           ))}
         </div>
-      </Section>
-      <Section title="Base ring">
-        {groups.map((g) => (
+      </Section>}
+      <Section title={kind === "ring" ? "Base ring" : "Base shape"}>
+        {info.groups.map((g) => (
           <div key={g} className="base-group">
             <div className="mini-label">{g}</div>
             <div className="chips">
-              {BASE_RINGS.filter((b) => b.group === g).map((b) => (
+              {basesFor(kind).filter((b) => b.group === g).map((b) => (
                 <button
                   key={b.id}
                   className={"chip" + (shape.profile === b.id ? " active" : "")}
                   onClick={() =>
                     mutate((d) => {
-                      d.shape = { ...baseShape(b.id, b.shape.innerDiameter ?? shape.innerDiameter), protectInner: shape.protectInner };
+                      d.shape = { ...baseShape(b.id, kind === "ring" ? (b.shape.innerDiameter ?? shape.innerDiameter) : shape.innerDiameter), protectInner: kind === "hoops" ? false : shape.protectInner };
                     })
                   }
                 >
@@ -46,31 +49,65 @@ export function ShapePanel() {
           </div>
         ))}
       </Section>
-      <Section
-        title="Ring size"
-        right={<span className="pill">US {size.us} · EU {size.eu} · UK {size.uk || "–"}</span>}
-      >
-        <Slider label="US size" value={+diameterToUs(shape.innerDiameter).toFixed(2)} min={2} max={15} step={0.25} onChange={(v) => set("innerDiameter", +usToDiameter(v).toFixed(2))} />
-        <Slider label="Inner diameter" value={shape.innerDiameter} min={13} max={24} step={0.05} unit="mm" onChange={(v) => set("innerDiameter", v)} />
-        <button className="btn link" onClick={() => useStore.getState().setUI({ tab: "size" })}>Size chart & how to measure →</button>
-      </Section>
+      {kind === "ring" && (
+        <Section
+          title="Ring size"
+          right={<span className="pill">US {size.us} · EU {size.eu} · UK {size.uk || "–"}</span>}
+        >
+          <Slider label="US size" value={+diameterToUs(shape.innerDiameter).toFixed(2)} min={2} max={15} step={0.25} onChange={(v) => set("innerDiameter", +usToDiameter(v).toFixed(2))} />
+          <Slider label="Inner diameter" value={shape.innerDiameter} min={13} max={24} step={0.05} unit="mm" onChange={(v) => set("innerDiameter", v)} />
+          <button className="btn link" onClick={() => useStore.getState().setUI({ tab: "size" })}>Size chart & how to measure →</button>
+        </Section>
+      )}
+      {kind === "bracelet" && (
+        <Section title="Bracelet size" right={<span className="pill">{info.short(shape.innerDiameter)}</span>}>
+          <div className="chips">
+            {info.sizes.map((o) => (
+              <button key={o.value} className={"chip" + (Math.abs(shape.innerDiameter - o.value) < 0.3 ? " active" : "")} onClick={() => set("innerDiameter", o.value)}>
+                {o.label.split(" · ")[0]}
+              </button>
+            ))}
+          </div>
+          <Slider label="Inside width" value={shape.innerDiameter} min={info.range[0]} max={info.range[1]} step={info.range[2]} unit="mm" onChange={(v) => set("innerDiameter", v)} hint="Across the wide way, inside" />
+          <Slider label="Oval" value={shape.oval ?? 1} min={1} max={1.35} step={0.01} onChange={(v) => set("oval", v)} hint="1 = round. Wrists are oval, so most bangles are a little flatter top to bottom." />
+          <Slider label="Opening" value={shape.gap ?? 0} min={0} max={50} step={0.5} unit="mm" onChange={(v) => set("gap", v)} hint="0 = a closed bangle. Open it to make a cuff." />
+          {(shape.gap ?? 0) > 0 && <Slider label="Opening position" value={shape.gapAt ?? 270} min={0} max={359} step={1} unit="°" onChange={(v) => set("gapAt", v)} hint="270° = underneath, at the inside of the wrist" />}
+          <button className="btn link" onClick={() => useStore.getState().setUI({ tab: "size" })}>How to measure your wrist →</button>
+        </Section>
+      )}
+      {kind === "hoops" && (
+        <Section title="Hoop size" right={<span className="pill">{info.short(shape.innerDiameter)}</span>}>
+          <div className="chips">
+            {info.sizes.map((o) => (
+              <button key={o.value} className={"chip" + (Math.abs(shape.innerDiameter - o.value) < 0.3 ? " active" : "")} onClick={() => set("innerDiameter", o.value)}>
+                {o.value} mm
+              </button>
+            ))}
+          </div>
+          <Slider label="Inside diameter" value={shape.innerDiameter} min={info.range[0]} max={info.range[1]} step={info.range[2]} unit="mm" onChange={(v) => set("innerDiameter", v)} />
+          <Slider label="Oval" value={shape.oval ?? 1} min={1} max={1.6} step={0.01} onChange={(v) => set("oval", v)} hint="Stretch the hoop into an oval drop" />
+          <Slider label="Ear post" value={shape.post ?? 0.8} min={0.6} max={1.2} step={0.05} unit="mm" onChange={(v) => set("post", v)} hint="Standard ear wire is 0.8 mm (20 gauge)" />
+          <Slider label="Opening" value={shape.gap ?? 1.2} min={0.6} max={4} step={0.05} unit="mm" onChange={(v) => set("gap", v)} hint="Where the post clicks into the hoop" />
+          <p className="hint">Hoops are made as a pair: weight and price cover both earrings.</p>
+        </Section>
+      )}
       <Section title="Band dimensions">
-        <Slider label="Width" value={shape.width} min={1} max={16} step={0.05} unit="mm" onChange={(v) => set("width", v)} />
-        <Slider label="Thickness" value={shape.thickness} min={0.8} max={6} step={0.05} unit="mm" onChange={(v) => set("thickness", v)} />
-        <Slider label="Top width" value={shape.topWidth} min={1} max={22} step={0.05} unit="mm" onChange={(v) => set("topWidth", v)} />
+        <Slider label="Width" value={shape.width} min={1} max={wide ? 40 : 16} step={0.05} unit="mm" onChange={(v) => set("width", v)} />
+        <Slider label="Thickness" value={shape.thickness} min={0.8} max={wide ? 8 : 6} step={0.05} unit="mm" onChange={(v) => set("thickness", v)} />
+        <Slider label="Top width" value={shape.topWidth} min={1} max={wide ? 50 : 22} step={0.05} unit="mm" onChange={(v) => set("topWidth", v)} />
         <Slider label="Top thickness" value={shape.topThickness} min={0.8} max={9} step={0.05} unit="mm" onChange={(v) => set("topThickness", v)} />
         <Slider label="Top concentration" value={shape.topFocus} min={0.5} max={14} step={0.1} onChange={(v) => set("topFocus", v)} hint="How quickly the band grows toward the top" />
       </Section>
-      <Section title="Signet face">
+      {kind === "ring" && <Section title="Signet face">
         <Slider label="Flat top (shave)" value={shape.flatTop} min={0} max={Math.max(0.1, shape.topThickness - 0.6)} step={0.05} unit="mm" onChange={(v) => set("flatTop", v)} />
         <Slider label="Squareness" value={shape.plateau} min={0} max={1} step={0.01} onChange={(v) => set("plateau", v)} />
-      </Section>
+      </Section>}
       <Section title="Profile (cross-section)">
         <Slider label="Outer dome" value={shape.dome} min={0.08} max={2.5} step={0.01} onChange={(v) => set("dome", v)} hint="Low = flat top, 1 = round, 2 = knife edge" />
         <Slider label="Inner comfort" value={shape.innerComfort} min={0.05} max={1.2} step={0.01} onChange={(v) => set("innerComfort", v)} />
         <Slider label="Edge roundness" value={shape.edge} min={0.08} max={2} step={0.01} onChange={(v) => set("edge", v)} />
         <Slider label="Concave" value={shape.concave} min={0} max={1} step={0.01} onChange={(v) => set("concave", v)} />
-        <Toggle label="Filters keep inside smooth (comfort fit)" value={shape.protectInner} onChange={(v) => set("protectInner", v)} />
+        <Toggle label={kind === "hoops" ? "Filters keep inside smooth" : "Filters keep inside smooth (comfort fit)"} value={shape.protectInner} onChange={(v) => set("protectInner", v)} />
       </Section>
     </div>
   );

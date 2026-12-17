@@ -62,6 +62,8 @@ export function RingModel() {
     () => build.inlayMeshes.map((m) => ({ inlay: m.inlay, geometry: inlayGeometry(m) })),
     [build],
   );
+  const extraGeoms = useMemo(() => build.extras.map((x) => toGeometry(x.positions, x.normals, x.index)), [build]);
+  useEffect(() => () => extraGeoms.forEach((g) => g.dispose()), [extraGeoms]);
   useEffect(() => {
     useRuntime.getState().set({ build });
   }, [build]);
@@ -79,6 +81,11 @@ export function RingModel() {
       <mesh ref={meshRef} geometry={geometry} castShadow receiveShadow name="ring">
         <meshPhysicalMaterial {...mat} />
       </mesh>
+      {extraGeoms.map((g, k) => (
+        <mesh key={"x" + k} geometry={g} castShadow receiveShadow>
+          <meshPhysicalMaterial {...mat} />
+        </mesh>
+      ))}
       {inlayGeoms.map(({ inlay, geometry: g }) => (
         <InlayMesh key={inlay.id} inlay={inlay} band={design.metal} geometry={g} />
       ))}

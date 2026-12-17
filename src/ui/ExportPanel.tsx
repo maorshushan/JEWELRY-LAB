@@ -43,10 +43,10 @@ export function ExportPanel() {
       <Section title="Metal weight">
         <div className="weight-hero">
           <div className="big">{report.grams.toFixed(2)} <small>g</small></div>
-          <div className="sub">{metal.name} · {(report.metalMm3 / 1000).toFixed(3)} cm³</div>
+          <div className="sub">{metal.name} · {(report.metalMm3 / 1000).toFixed(3)} cm³{report.pieces > 1 ? ` · pair, ${(report.grams / 2).toFixed(2)} g each` : ""}</div>
         </div>
         <div className="stats">
-          <div><span>Band</span><b>{(report.bandMm3 / 1000 * metal.density).toFixed(2)} g</b></div>
+          <div><span>{report.pieces > 1 ? "Hoops and posts" : "Band"}</span><b>{(report.bandMm3 / 1000 * metal.density).toFixed(2)} g</b></div>
           <div><span>Settings</span><b>{(report.settingsMm3 / 1000 * metal.density).toFixed(2)} g</b></div>
           <div><span>Stones</span><b>{report.stoneCount} · {report.carats.toFixed(2)} ct</b></div>
           <div><span>Size (W×H×D)</span><b>{report.dims.x.toFixed(1)}×{report.dims.y.toFixed(1)}×{report.dims.z.toFixed(1)} mm</b></div>

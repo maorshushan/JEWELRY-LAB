@@ -12,7 +12,7 @@ import {
   type Project,
 } from "../storage/projects";
 import { STARTERS, uid } from "../data/presets";
-import { describeSize } from "../data/sizes";
+import { kindInfo } from "../data/kinds";
 import { metalById } from "../data/materials";
 import { metalShort } from "../data/jewelry";
 import { openPiece } from "../nav";
@@ -253,7 +253,7 @@ export function Home() {
                 </button>
               )}
               {visible.map((p) => {
-                const size = describeSize(p.design.shape.innerDiameter);
+                const kinfo = kindInfo(p.design);
                 const coll = collections.find((c) => c.id === p.collectionId);
                 return (
                   <article key={p.id} className="jl-project home-card">
@@ -279,7 +279,7 @@ export function Home() {
                       ) : (
                         <button className="jl-project__name home-card__name" onClick={() => openPiece(p)}>{p.name}</button>
                       )}
-                      <span className="jl-project__meta">Ring · US {size.us} · {metalShort(metalById(p.design.metal.id).name)}</span>
+                      <span className="jl-project__meta">{kinfo.name} · {kinfo.short(p.design.shape.innerDiameter)} · {metalShort(metalById(p.design.metal.id).name)}</span>
                       <span className="jl-project__meta">{filter === "all" && coll ? `${coll.name} · ` : ""}{ago(p.updatedAt)}</span>
                     </div>
                     <div className="home-card__menu" onPointerDown={(e) => e.stopPropagation()}>

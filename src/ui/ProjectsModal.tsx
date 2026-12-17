@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { kindInfo } from "../data/kinds";
 import { useStore } from "../store";
 import { useRuntime } from "../runtime";
 import { thumbnail } from "../export/exporters";
@@ -16,7 +17,7 @@ export async function saveCurrent(asNew = false, collectionId?: string | null) {
   if (!asNew && st.projectId) existing = (await listProjects()).find((p) => p.id === st.projectId);
   const p: Project = {
     id: existing && !asNew ? existing.id : uid(),
-    name: st.design.name || "Untitled ring",
+    name: st.design.name || kindInfo(st.design).untitled,
     collectionId: collectionId !== undefined ? collectionId : existing?.collectionId ?? null,
     design: st.design,
     thumbnail: gl ? thumbnail(gl) : null,
