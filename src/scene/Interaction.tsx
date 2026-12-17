@@ -1,7 +1,7 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, type RefObject } from "react";
 import * as THREE from "three";
-import { faceToUV } from "../geometry/ring";
+import { hitToUV, nearestUVToRay, sampleSurface } from "../geometry/ring";
 import { makeStone } from "../data/presets";
 import { useStore } from "../store";
 import { stoneMeshes, useRuntime } from "../runtime";
@@ -17,14 +17,61 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
     if (!el) return;
     const raycaster = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
-    let drag: { id: string; twin: boolean; pointer: number } | null = null;
+    type Drag = { key: string; id: string; twin: boolean; pointer: number; ox: number; oy: number; u: number; v: number };
+    let drag: Drag | null = null;
+    let pending: { x: number; y: number } | null = null;
+    let raf = 0;
     let down: { x: number; y: number; t: number; pointer: number } | null = null;
     let touches = 0;
 
-    const setRay = (e: PointerEvent) => {
+    const setRayXY = (x: number, y: number) => {
       const r = gl.domElement.getBoundingClientRect();
-      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
       raycaster.setFromCamera(ndc, camera);
+    };
+    const setRay = (e: PointerEvent) => setRayXY(e.clientX, e.clientY);
+    const uvDist = (a: { u: number; v: number }, b: { u: number; v: number }) => {
+      let du = Math.abs(a.u - b.u), dv = Math.abs(a.v - b.v);
+      du = Math.min(du, 1 - du);
+      dv = Math.min(dv, 1 - dv);
+      return du * du + dv * dv;
+    };
+    /** Where on the band the dragged stone should go: the hit nearest its current spot. */
+    const dragTarget = (d: Drag) => {
+      const mesh = useRuntime.getState().ringMesh;
+      const build = useRuntime.getState().build;
+      if (!mesh || !build) return null;
+      const g = mesh.geometry as any;
+      if (!g.boundsTree) g.computeBoundsTree();
+      const hits = raycaster.intersectObject(mesh, false);
+      let best: { u: number; v: number } | null = null, bestD = Infinity;
+      for (const h of hits) {
+        if (h.faceIndex == null || !h.face) continue;
+        if (h.face.normal.dot(raycaster.ray.direction) > 0) continue; // back face
+        const uv = hitToUV(build, h.faceIndex, h.point);
+        const dd = uvDist(uv, d);
+        if (dd < bestD) { bestD = dd; best = uv; }
+      }
+      // pointer slid off the band (or would jump through the hole): follow along the edge
+      if (!best || bestD > 0.04) best = nearestUVToRay(build, raycaster.ray, d);
+      return best;
+    };
+    const applyDrag = () => {
+      raf = 0;
+      if (!drag || !pending) return;
+      setRayXY(pending.x - drag.ox, pending.y - drag.oy);
+      pending = null;
+      const t = dragTarget(drag);
+      if (!t) return;
+      drag.u = t.u;
+      drag.v = t.v;
+      const { id, twin, key } = drag;
+      useStore.getState().mutate((d) => {
+        const stone = d.stones.find((x) => x.id === id);
+        if (!stone) return;
+        stone.u = twin ? (((0.5 - t.u) % 1) + 1) % 1 : t.u;
+        stone.v = t.v;
+      }, key);
     };
     const hitStone = () => {
       const hits = raycaster.intersectObjects([...stoneMeshes], true);
@@ -45,7 +92,7 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
       const hits = raycaster.intersectObject(mesh, false);
       raycaster.firstHitOnly = false;
       if (!hits.length || hits[0].faceIndex == null) return null;
-      return { ...faceToUV(build, hits[0].faceIndex), distance: hits[0].distance };
+      return { ...hitToUV(build, hits[0].faceIndex, hits[0].point), distance: hits[0].distance };
     };
     const setControls = (on: boolean) => {
       if (controls) (controls as any).enabled = on;
@@ -57,7 +104,7 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
         // second finger: give pinch/pan back to the camera
         if (drag) {
           drag = null;
-          useStore.getState().setUI({ interacting: false });
+          pending = null;
           setControls(true);
         }
         return;
@@ -93,7 +140,20 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
         const r = hitRing();
         if (!r || s.distance <= r.distance + 2) {
           e.stopPropagation();
-          drag = { id: s.id, twin: s.twin, pointer: e.pointerId };
+          const stone = st.design.stones.find((x) => x.id === s!.id);
+          const build = useRuntime.getState().build;
+          let ox = 0, oy = 0, u = 0, v = 0;
+          if (stone && build) {
+            u = s.twin ? (((0.5 - stone.u) % 1) + 1) % 1 : stone.u;
+            v = stone.v;
+            // keep the grab offset, so the stone doesn't jump to sit under the finger
+            const c = sampleSurface(build, u, v).pos.project(camera);
+            const rect = gl.domElement.getBoundingClientRect();
+            ox = e.clientX - (rect.left + ((c.x + 1) / 2) * rect.width);
+            oy = e.clientY - (rect.top + ((1 - c.y) / 2) * rect.height);
+            if (Math.hypot(ox, oy) > 60) ox = oy = 0;
+          }
+          drag = { key: "gesture:drag-" + s.id + "-" + performance.now(), id: s.id, twin: s.twin, pointer: e.pointerId, ox, oy, u, v };
           st.select(s.id);
           if (st.ui.tab !== "stones") st.setUI({ tab: "stones" });
           setControls(false);
@@ -107,18 +167,9 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
     const onMove = (e: PointerEvent) => {
       if (drag && e.pointerId === drag.pointer) {
         e.stopPropagation();
-        setRay(e);
-        const r = hitRing();
-        if (!r) return;
-        const st = useStore.getState();
-        if (!st.ui.interacting) st.setUI({ interacting: true });
-        const id = drag.id, twin = drag.twin;
-        st.mutate((d) => {
-          const stone = d.stones.find((x) => x.id === id);
-          if (!stone) return;
-          stone.u = twin ? 0.5 - r.u : r.u;
-          stone.v = r.v;
-        }, "drag-" + id);
+        e.preventDefault();
+        pending = { x: e.clientX, y: e.clientY };
+        if (!raf) raf = requestAnimationFrame(applyDrag);
         return;
       }
       if (e.pointerType === "mouse" && !e.buttons) {
@@ -129,8 +180,8 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
     const onUp = (e: PointerEvent) => {
       if (e.pointerType === "touch") touches = Math.max(0, touches - 1);
       if (drag && e.pointerId === drag.pointer) {
+        if (pending) applyDrag();
         drag = null;
-        useStore.getState().setUI({ interacting: false });
         setControls(true);
         el.style.cursor = "";
         return;
@@ -153,6 +204,7 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
       el.removeEventListener("pointermove", onMove, true);
       window.removeEventListener("pointerup", onUp, true);
       window.removeEventListener("pointercancel", onUp, true);
+      if (raf) cancelAnimationFrame(raf);
     };
   }, [camera, gl, controls, container]);
   return null;

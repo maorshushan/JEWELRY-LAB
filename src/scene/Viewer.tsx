@@ -94,10 +94,11 @@ function Floor() {
 }
 
 function RuntimeBridge() {
-  const { gl, scene, camera } = useThree();
+  const { gl, scene, camera, setDpr } = useThree();
+  const dpr = useThree((s) => s.viewport.dpr);
   useEffect(() => {
-    useRuntime.getState().set({ gl, scene, camera });
-  }, [gl, scene, camera]);
+    useRuntime.getState().set({ gl, scene, camera, setDpr, dpr });
+  }, [gl, scene, camera, setDpr, dpr]);
   const frames = useRef({ n: 0, t: performance.now() });
   useFrame(() => {
     const f = frames.current;

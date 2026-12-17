@@ -9,6 +9,8 @@ import { buildSetting, girdleHeight } from "../geometry/settings";
 import { caratWeight, getCut } from "../gems/cuts";
 import { gemById, inlayById, metalById, METALS } from "../data/materials";
 import { stoneMatrix } from "../scene/Stones";
+import { useRuntime } from "../runtime";
+import { useStore } from "../store";
 
 export interface ExportParts {
   build: RingBuild;
@@ -199,10 +201,36 @@ export function export3MF(design: Design, withStones: boolean) {
   download(zip.buffer as ArrayBuffer, safeName(design) + ".3mf", "model/3mf");
 }
 
-export function saveImage(gl: THREE.WebGLRenderer, name: string) {
-  gl.domElement.toBlob((blob) => {
-    if (blob) download(blob, name.replace(/[^\w-]+/g, "_") + ".png", "image/png");
-  }, "image/png");
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+/**
+ * Render the current view as a large PNG: finest ring mesh, no selection halo,
+ * the canvas temporarily re-rendered at a high pixel ratio (bloom and tone mapping included).
+ */
+export async function savePhoto(longSide: number, name: string) {
+  const rt = useRuntime.getState();
+  const { gl, setDpr } = rt;
+  if (!gl || !setDpr) return;
+  const st = useStore.getState();
+  const prev = { dpr: rt.dpr, selected: st.selectedStone, autoRotate: st.ui.autoRotate };
+  const cssW = gl.domElement.clientWidth, cssH = gl.domElement.clientHeight;
+  const ctx = gl.getContext();
+  const maxSide = Math.min(ctx.getParameter(ctx.MAX_TEXTURE_SIZE), ctx.getParameter(ctx.MAX_RENDERBUFFER_SIZE), 8192);
+  const dpr = Math.min(longSide, maxSide) / Math.max(cssW, cssH);
+  st.select(null);
+  st.setUI({ photo: true, autoRotate: false });
+  try {
+    for (let i = 0; i < 3; i++) await nextFrame();
+    setDpr(dpr);
+    for (let i = 0; i < 4; i++) await nextFrame();
+    const blob = await new Promise<Blob | null>((r) => gl.domElement.toBlob(r, "image/png"));
+    if (blob) download(blob, name.replace(/[^\w-]+/g, "_") + "_" + gl.domElement.width + "px.png", "image/png");
+    return { width: gl.domElement.width, height: gl.domElement.height };
+  } finally {
+    setDpr(prev.dpr);
+    useStore.getState().setUI({ photo: false, autoRotate: prev.autoRotate });
+    if (prev.selected) useStore.getState().select(prev.selected);
+  }
 }
 
 export function thumbnail(gl: THREE.WebGLRenderer, size = 320): string {

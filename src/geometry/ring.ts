@@ -306,6 +306,62 @@ export function faceToUV(b: RingBuild, faceIndex: number) {
   return { u: (i + 0.5) / b.NU, v };
 }
 
+const _tri = new THREE.Triangle();
+const _bary = new THREE.Vector3();
+const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vc = new THREE.Vector3();
+const wrapNear = (x: number, ref: number) => x - Math.round(x - ref);
+
+/** Exact (u, v) of a hit point inside a grid triangle (barycentric, not snapped to cells). */
+export function hitToUV(b: RingBuild, faceIndex: number, point: THREE.Vector3) {
+  const { NU, NV, positions: p, index } = b;
+  if (faceIndex * 3 + 2 >= NU * NV * 6) return faceToUV(b, faceIndex);
+  const ks = [index[faceIndex * 3], index[faceIndex * 3 + 1], index[faceIndex * 3 + 2]];
+  const vs = [_va, _vb, _vc];
+  const us: number[] = [], ws: number[] = [];
+  for (let q = 0; q < 3; q++) {
+    const k = ks[q];
+    vs[q].set(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]);
+    const u = Math.floor(k / NV) / NU, v = (k % NV) / NV;
+    us.push(q ? wrapNear(u, us[0]) : u);
+    ws.push(q ? wrapNear(v, ws[0]) : v);
+  }
+  _tri.set(_va, _vb, _vc).getBarycoord(point, _bary);
+  let u = us[0] * _bary.x + us[1] * _bary.y + us[2] * _bary.z;
+  let v = ws[0] * _bary.x + ws[1] * _bary.y + ws[2] * _bary.z;
+  u = ((u % 1) + 1) % 1;
+  v = ((v % 1) + 1) % 1;
+  if (v > 0.5) v -= 1;
+  return { u, v };
+}
+
+/**
+ * Closest grid point to a ray, for when the pointer slides off the band during a drag.
+ * Prefers points facing the camera and near the stone's current spot, so it never jumps
+ * through the hole to the far side.
+ */
+export function nearestUVToRay(b: RingBuild, ray: THREE.Ray, near: { u: number; v: number }) {
+  const { NU, NV, positions: p, normals: n } = b;
+  const pt = new THREE.Vector3();
+  let best = Infinity, bi = 0, bj = 0;
+  for (let i = 0; i < NU; i++) {
+    let du = Math.abs(i / NU - near.u);
+    du = Math.min(du, 1 - du);
+    for (let j = 0; j < NV; j++) {
+      const k = (i * NV + j) * 3;
+      const facing = n[k] * ray.direction.x + n[k + 1] * ray.direction.y + n[k + 2] * ray.direction.z;
+      if (facing > 0.15) continue;
+      pt.set(p[k], p[k + 1], p[k + 2]);
+      let dv = Math.abs(j / NV - (((near.v % 1) + 1) % 1));
+      dv = Math.min(dv, 1 - dv);
+      const score = ray.distanceSqToPoint(pt) + 40 * (du * du + dv * dv);
+      if (score < best) { best = score; bi = i; bj = j; }
+    }
+  }
+  let v = bj / NV;
+  if (v > 0.5) v -= 1;
+  return { u: bi / NU, v };
+}
+
 /** Signed volume of a closed indexed mesh, mm³. */
 export function meshVolume(p: ArrayLike<number>, idx: ArrayLike<number> | null) {
   let v = 0;

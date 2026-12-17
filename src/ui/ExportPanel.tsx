@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { useStore } from "../store";
+import { isMobileDevice, useStore } from "../store";
 import { metalById } from "../data/materials";
-import { export3MF, exportGLB, exportOBJ, exportSTL, saveImage, weightReport } from "../export/exporters";
-import { useRuntime } from "../runtime";
+import { export3MF, exportGLB, exportOBJ, exportSTL, savePhoto, weightReport } from "../export/exporters";
 import { Section, Toggle } from "./controls";
 import { shareLink } from "../storage/share";
 
@@ -89,12 +88,11 @@ export function ExportPanel() {
         {busy && <p className="hint">Building high-resolution {busy.toUpperCase()}…</p>}
         <p className="hint">Exports are in millimetres (GLB is in metres). The band is one closed, watertight mesh. Prongs and bezels are separate closed parts that overlap the band. Slicers merge them automatically; for casting, union them in your CAD tool.</p>
       </Section>
-      <Section title="Share & image">
+      <Section title="Photo">
+        <PhotoTool name={design.name} />
+      </Section>
+      <Section title="Share">
         <div className="row">
-          <button className="btn" onClick={() => {
-            const gl = useRuntime.getState().gl;
-            if (gl) saveImage(gl, design.name);
-          }}>📸 Save image</button>
           <ShareButton />
         </div>
       </Section>
@@ -123,6 +121,41 @@ export function ShareButton() {
         <input readOnly value={fallback} onFocus={(e) => e.target.select()} onClick={(e) => e.stopPropagation()} autoFocus />
       </div>
     )}
+    </>
+  );
+}
+
+const PHOTO_SIZES = [
+  { px: 2048, label: "HD", note: "2K · quick" },
+  { px: 4096, label: "4K", note: "print & web" },
+  { px: 6144, label: "6K", note: "large print" },
+].filter((s) => !isMobileDevice || s.px <= 4096);
+
+function PhotoTool({ name }: { name: string }) {
+  const [busy, setBusy] = useState<number | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const take = async (px: number) => {
+    setBusy(px);
+    setDone(null);
+    try {
+      const r = await savePhoto(px, name);
+      if (r) setDone(`Saved ${r.width} × ${r.height} px PNG`);
+    } catch {
+      setDone("This device ran out of graphics memory. Try a smaller size.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <>
+      <div className="export-grid">
+        {PHOTO_SIZES.map((s) => (
+          <button key={s.px} className="btn" disabled={busy !== null} onClick={() => take(s.px)}>
+            <b>📸 {s.label}</b><span>{busy === s.px ? "Rendering…" : s.note}</span>
+          </button>
+        ))}
+      </div>
+      <p className="hint">{done ?? "Renders the current view at full detail: the finest ring mesh, without the selection outline. Frame the ring first, then save."}</p>
     </>
   );
 }

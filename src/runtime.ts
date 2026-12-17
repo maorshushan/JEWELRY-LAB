@@ -12,6 +12,8 @@ interface Runtime {
   scene: THREE.Scene | null;
   camera: THREE.Camera | null;
   fps: number;
+  setDpr: ((dpr: number) => void) | null;
+  dpr: number;
   set(p: Partial<Omit<Runtime, "set">>): void;
 }
 
@@ -24,6 +26,8 @@ export const useRuntime = create<Runtime>((set) => ({
   scene: null,
   camera: null,
   fps: 60,
+  setDpr: null,
+  dpr: 1,
   set: (p) => set(p),
 }));
 

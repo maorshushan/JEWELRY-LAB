@@ -10,6 +10,7 @@ export interface UIState {
   envId: string;
   autoRotate: boolean;
   animate: boolean;
+  photo: boolean; // high-res still being rendered → finest geometry, no overlays
   interacting: boolean; // slider/stone drag in progress → draft geometry
   placing: boolean; // next tap on the band adds a stone
   showProjects: boolean;
@@ -68,6 +69,7 @@ export const useStore = create<Store>((set, get) => ({
     envId: "softbox",
     autoRotate: false,
     animate: false,
+    photo: false,
     interacting: false,
     placing: false,
     showProjects: false,
@@ -81,7 +83,7 @@ export const useStore = create<Store>((set, get) => ({
     fn(next);
     const now = performance.now();
     // coalesce rapid edits of the same control into one undo step
-    const coalesce = key && key === lastKey && now - lastTime < 1200;
+    const coalesce = key && key === lastKey && (key.startsWith("gesture:") || now - lastTime < 1200);
     set({
       design: next,
       past: coalesce ? past : [...past.slice(-80), design],
@@ -147,3 +149,5 @@ useStore.subscribe((s, prev) => {
 });
 
 export const isMobileDevice = isMobile;
+
+if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__store = useStore;

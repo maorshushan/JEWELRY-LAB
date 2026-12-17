@@ -37,7 +37,8 @@ export function RingModel() {
   const [time, setTime] = useState(0);
   const hasAnimated = design.filters.some((f) => f.enabled && FILTERS[f.type]?.animated);
   const live = animate && hasAnimated;
-  const res: Resolution = interacting || live ? (isMobileDevice ? "draft" : "mobile") : isMobileDevice ? "mobile" : "normal";
+  const photo = useStore((s) => s.ui.photo);
+  const res: Resolution = photo ? (isMobileDevice ? "high" : "export") : interacting || live ? (isMobileDevice ? "draft" : "mobile") : isMobileDevice ? "mobile" : "normal";
 
   const acc = useRef(0);
   useFrame((_, dt) => {
