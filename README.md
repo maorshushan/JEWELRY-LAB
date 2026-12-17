@@ -6,6 +6,8 @@ A browser-based studio for designing rings. Shape a band, stack creative filters
 
 ## Features
 
+- **Home page**: all your pieces as cards with thumbnails, collections, search, sort (recent or A–Z), and per-piece actions (rename, duplicate, move to a collection, delete). Also backup and restore, and ten starter designs to remix.
+- **New piece**: choose the type of jewelry (rings now; pendants, earrings, hoops and bracelets are on the way), a base shape or starter design, ring size, metal, name and collection. Your last choices are remembered.
 - **Base rings**: comfort, flat, D-shape, round and square wire, knife edge, concave, wide cigar, tapered solitaire, signets (small round, oval, square, large chunky, pinky), and statement shapes (bold dome, saddle). Every dimension can be edited in millimetres.
 - **Filter stack**: live and reorderable. Every filter has its own parameters that update in real time, plus an angular *region* (whole ring, top, bottom, sides…):
   - Liquid Metal (with an animated *Live flow*), Dripping Coat, Twist, Wave Band, Ripples
@@ -23,7 +25,7 @@ A browser-based studio for designing rings. Shape a band, stack creative filters
 - **Export**:
   - 3D: STL, 3MF and OBJ (millimetres), and GLB (metres, with materials). The band is a single watertight mesh.
   - Photo: PNG at 2K, 4K or 6K (2K and 4K on phones), rendered from the current view with the finest mesh and no selection outline.
-- **Projects**: saved locally in the browser (IndexedDB) and organised into collections. Includes thumbnails, backup and restore, share links, undo/redo and autosave.
+- **Projects**: saved locally in the browser (IndexedDB) and organised into collections. Includes automatic thumbnails, backup and restore, share links, undo/redo and autosave. Going back to the home page saves the piece first.
 - **Mobile**: a bottom sheet, a tab bar, touch gestures, and camera framing that keeps the ring visible above the sheet.
 
 ## Privacy
@@ -54,12 +56,17 @@ src/
   geometry/   ring mesh (parametric grid), filters, stone settings, noise
   gems/       cut generators and the ray-traced gem shader
   scene/      three.js / react-three-fiber viewer, ring, stones, pointer & touch interaction
-  ui/         panels: Shape, Filters, Stones, Metal, Size, Export, projects
+  home/       home page (pieces, collections) and the New piece modal
+  styles/     design tokens (tokens.css) and shared jl- components (components.css)
+  ui/         editor panels: Shape, Filters, Stones, Metal, Size, Export
   export/     STL / 3MF / OBJ / GLB writers, weight report, photo export
   storage/    IndexedDB projects and collections, share links
   data/       metals, gems, inlays, ring sizes, presets
 public/hdr/   studio lighting maps
+public/starters/  rendered thumbnails of the starter designs
 ```
+
+Design system: colours, type, spacing and components are defined as tokens in `src/styles/tokens.css` and `src/styles/components.css`. Change them there, not in individual components.
 
 Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postprocessing, zustand, three-mesh-bvh, fflate.
 
@@ -78,3 +85,4 @@ Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postproces
 
 - The studio lighting HDRs in `public/hdr/` and the gem-rendering approach (tracing rays through convex facet planes) come from [Mobicat's Jewels](https://github.com/shaarmander/mobicats-jewels), MIT. See [`public/hdr/LICENSE-mobicat.txt`](public/hdr/LICENSE-mobicat.txt).
 - npm dependencies are under MIT, except `postprocessing`, which is under the Zlib license.
+- Fonts: Inter and JetBrains Mono, bundled via `@fontsource`, under the SIL Open Font License 1.1.
