@@ -935,7 +935,212 @@ FILTERS.nest = {
   },
 };
 
+// ---- floral hand engraving ------------------------------------------------------------------
+
+interface Motif { x: number; z: number; ang: number; size: number; type: "leaf" | "flower" | "bud"; petals: number }
+
+/**
+ * Lay out a floral engraving in surface millimetres: x along the band (periodic over C when
+ * `period` is set), z across it, within |z| < H.
+ */
+function floralLayout(style: string, scale: number, density: number, H: number, len: number, periodic: boolean, seed: number) {
+  const rnd = mulberry32(seed);
+  const motifs: Motif[] = [];
+  const nP = Math.max(1, Math.round(len / (scale * 4)));
+  const P = len / nP; // one wave of the vine
+  const A = style === "laurel" ? 0 : H * 0.42;
+  const vine = (x: number) => A * Math.sin((TAU * x) / P);
+  const slope = (x: number) => (A * TAU * Math.cos((TAU * x) / P)) / P;
+  const x0 = periodic ? 0 : -len / 2;
+  if (style === "wild") {
+    const n = Math.round((len * 2 * H) / (scale * scale) * 0.55 * density);
+    const placed: { x: number; z: number; r: number }[] = [];
+    for (let k = 0, tries = 0; k < n && tries < n * 30; tries++) {
+      const flower = rnd() < 0.45;
+      const size = scale * (flower ? 0.7 + rnd() * 0.6 : 0.6 + rnd() * 0.5);
+      const r = size * (flower ? 0.5 : 0.45);
+      const x = x0 + rnd() * len, z = (rnd() * 2 - 1) * (H - r * 0.6);
+      if (placed.some((q) => {
+        let dx = Math.abs(q.x - x);
+        if (periodic) dx = Math.min(dx, len - dx);
+        return Math.hypot(dx, q.z - z) < (q.r + r) * 0.85;
+      })) continue;
+      placed.push({ x, z, r });
+      if (flower) motifs.push({ x, z, ang: rnd() * TAU, size, type: "flower", petals: rnd() < 0.6 ? 5 : 6 });
+      else motifs.push({ x: x - Math.cos(0) * r, z, ang: rnd() * TAU, size, type: "leaf", petals: 0 });
+      k++;
+    }
+    return { motifs, vine: null as null | ((x: number) => number), slope, P };
+  }
+  const steps = Math.max(2, Math.round(4 * density)); // leaves per wave
+  for (let w = 0; w < nP; w++) {
+    for (let k = 0; k < steps; k++) {
+      const x = x0 + w * P + ((k + 0.5) / steps) * P;
+      const z = vine(x);
+      const dir = Math.atan2(slope(x), 1);
+      const up = style === "laurel" ? [1, -1] : [k % 2 ? 1 : -1];
+      for (const side of up) {
+        const ang = dir + side * (style === "laurel" ? 0.65 : 0.95);
+        motifs.push({ x, z, ang, size: scale * (style === "laurel" ? 0.8 : 0.75 + rnd() * 0.3), type: "leaf", petals: 0 });
+      }
+    }
+    if (style === "floral") {
+      // a flower on each crest, set just off the vine, and a bud on each trough
+      for (const c of [0.25, 0.75]) {
+        const x = x0 + w * P + c * P;
+        const big = c === 0.25;
+        const side = Math.sign(vine(x)) || 1;
+        motifs.push({ x, z: vine(x) - side * scale * (big ? 0.15 : 0.3), ang: rnd() * TAU, size: scale * (big ? 1.25 : 0.7), type: big ? "flower" : "bud", petals: big ? 5 : 0 });
+      }
+    }
+  }
+  return { motifs, vine, slope, P };
+}
+
+/** How deep (0..1) a point is cut by one motif; bright-cut leaves and petals are V-shaped. */
+function motifCut(m: Motif, dx: number, dz: number, outline: boolean, lw: number) {
+  const leaf = (lx: number, ly: number, L: number, Wd: number) => {
+    if (lx <= 0 || lx >= L) return 0;
+    const t = lx / L;
+    const w = 0.5 * Wd * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.85)), 0.9);
+    if (w <= 1e-4) return 0;
+    const a = Math.abs(ly);
+    if (outline) return Math.max(a < w + lw ? 1 - Math.abs(a - w) / lw : 0, a < lw * 0.6 && t < 0.92 ? 1 - a / (lw * 0.6) : 0);
+    if (a >= w) return 0;
+    // two facets meeting at the midrib, deepest in the middle of the leaf
+    return (1 - a / w) * (0.55 + 0.45 * Math.sin(Math.PI * t));
+  };
+  const c = Math.cos(m.ang), s = Math.sin(m.ang);
+  if (m.type === "leaf") return leaf(dx * c + dz * s, -dx * s + dz * c, m.size, m.size * 0.42);
+  const r = Math.hypot(dx, dz);
+  if (r > m.size * 0.62) return 0;
+  if (m.type === "bud") {
+    const rr = r / (m.size * 0.3);
+    return outline ? (Math.abs(rr - 1) < lw / (m.size * 0.3) ? 1 - Math.abs(rr - 1) * (m.size * 0.3) / lw : 0) : rr < 1 ? 1 - rr * 0.7 : 0;
+  }
+  const r0 = m.size * 0.1;
+  if (r < r0 * 0.9) return outline ? 0 : 0.15; // the heart of the flower stays proud
+  let best = 0;
+  for (let k = 0; k < m.petals; k++) {
+    const a = m.ang + (k * TAU) / m.petals;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const lx = dx * ca + dz * sa - r0, ly = -dx * sa + dz * ca;
+    best = Math.max(best, leaf(lx, ly, m.size * 0.5, m.size * 0.3));
+  }
+  return best;
+}
+
+FILTERS.floral = {
+  type: "floral",
+  name: "Floral Engraving",
+  icon: "Fl",
+  blurb: "Hand-engraved flowers, leaves and vines, cut bright and faceted like a graver would, or as fine outlines.",
+  plate: true,
+  params: [
+    { key: "style", label: "Design", type: "select", default: "floral", options: [
+      { value: "floral", label: "Flowers on a vine" }, { value: "vine", label: "Leafy vine" },
+      { value: "laurel", label: "Laurel" }, { value: "wild", label: "Wildflowers" },
+    ] },
+    { key: "cut", label: "Cut", type: "select", default: "bright", options: [
+      { value: "bright", label: "Bright-cut (carved)" }, { value: "outline", label: "Outline" },
+    ] },
+    PLATE_SIDE,
+    { key: "scale", label: "Motif size", type: "range", min: 1, max: 10, step: 0.05, default: 2.6, unit: "mm" },
+    { key: "density", label: "Density", type: "range", min: 0.4, max: 2, step: 0.05, default: 1 },
+    { key: "depth", label: "Depth", type: "range", min: 0.03, max: 0.6, step: 0.01, default: 0.16, unit: "mm" },
+    { key: "line", label: "Line width", type: "range", min: 0.08, max: 0.6, step: 0.01, default: 0.2, unit: "mm" },
+    { key: "margin", label: "Border", type: "range", min: 0, max: 2, step: 0.05, default: 0.35, unit: "mm" },
+    { key: "seed", label: "Variation", type: "seed", default: 7 },
+  ],
+  apply(ctx, p, region) {
+    const style = String(p.style), outline = String(p.cut) === "outline";
+    const scale = num(p, "scale"), depth = num(p, "depth"), lw = num(p, "line"), margin = num(p, "margin");
+    const side = String(p.side);
+    const plate = ctx.plate;
+    const { base, baseN } = ctx;
+    let len: number, H: number;
+    // on a plate the vine runs round a wreath inside the outline (polar coordinates); wildflowers fill the face
+    const wreath = !!plate && style !== "wild";
+    let Rm = 0;
+    if (plate && wreath) {
+      Rm = Math.max(0.5, (Math.min(plate.W, plate.H) / 2 - margin) * 0.68);
+      len = TAU * Rm;
+      H = Rm * 0.42;
+    } else if (plate) {
+      len = plate.W - 2 * margin;
+      H = plate.H / 2 - margin;
+    } else {
+      len = TAU * (ctx.R + ctx.shape.thickness);
+      let wmin = Infinity;
+      for (let i = 0; i < ctx.NU; i++) wmin = Math.min(wmin, ctx.wid[i]);
+      H = Math.max(0.3, wmin / 2 - margin);
+    }
+    const periodic = !plate || wreath;
+    const lay = floralLayout(style, scale, num(p, "density"), H, len, periodic, Math.round(num(p, "seed")));
+    const centre: Motif | null = wreath && style === "floral" ? { x: 0, z: 0, ang: 0.3, size: Math.min(Rm * 1.05, scale * 1.8), type: "flower", petals: 5 } : null;
+    // bin motifs along x so each point only checks its neighbours
+    const B = scale * 1.4;
+    const nb = Math.max(1, Math.ceil(len / B));
+    const bins: Motif[][] = Array.from({ length: nb }, () => []);
+    const binOf = (x: number) => {
+      const b = Math.floor((periodic ? x : x + len / 2) / B);
+      return periodic ? ((b % nb) + nb) % nb : Math.min(nb - 1, Math.max(0, b));
+    };
+    for (const m of lay.motifs) bins[binOf(m.x)].push(m);
+    displace(ctx, region, (i, _j, k) => {
+      const q = k * 3;
+      let x: number, z: number, fade: number, hw: number;
+      let cutCentre = 0;
+      if (plate) {
+        fade = plateSide(ctx, k, side);
+        if (fade <= 0) return 0;
+        const px = base[q], py = base[q + 1];
+        // stay inside the outline, away from the rounded edge
+        const r = Math.hypot(px, py), R = ctx.wid[i] / 2;
+        fade *= 1 - smoothstep(R - margin - 0.6, R - margin, r);
+        if (wreath) {
+          const a = Math.atan2(py, px);
+          x = ((a + TAU) % TAU) * Rm;
+          z = r - Rm;
+        } else {
+          x = px;
+          z = py;
+        }
+        if (centre && r < centre.size) cutCentre = motifCut(centre, px, py, outline, lw);
+        hw = Infinity;
+      } else {
+        const th = ctx.theta[i];
+        const radial = baseN[q] * Math.cos(th) + baseN[q + 1] * Math.sin(th);
+        if (radial < 0.3) return 0;
+        x = (th / TAU) * len;
+        z = base[q + 2];
+        hw = ctx.wid[i] / 2 - margin;
+        fade = 1 - smoothstep(hw - 0.25, hw, Math.abs(z));
+      }
+      if (fade <= 0) return 0;
+      let cut = cutCentre;
+      if (lay.vine) {
+        const d = Math.abs(z - lay.vine(x)) / Math.sqrt(1 + lay.slope(x) ** 2);
+        const w = lw * (outline ? 0.8 : 1.1);
+        if (d < w) cut = (1 - d / w) * 0.85;
+      }
+      const b = binOf(x);
+      for (let o = -1; o <= 1; o++) {
+        const bb = periodic ? (((b + o) % nb) + nb) % nb : b + o;
+        if (bb < 0 || bb >= nb) continue;
+        for (const m of bins[bb]) {
+          let dx = x - m.x;
+          if (periodic) dx -= Math.round(dx / len) * len;
+          if (Math.abs(dx) > m.size || Math.abs(z - m.z) > m.size) continue;
+          cut = Math.max(cut, motifCut(m, dx, z - m.z, outline, lw));
+        }
+      }
+      return -depth * cut * fade;
+    });
+  },
+};
+
 export const FILTER_ORDER = [
-  "stamp", "fluid", "melt", "twist", "wave", "crystal", "hammered", "organic", "noise", "ripple", "rope", "pattern", "milgrain", "nest", "glitch",
+  "stamp", "fluid", "melt", "twist", "wave", "crystal", "hammered", "organic", "noise", "ripple", "rope", "pattern", "milgrain", "floral", "nest", "glitch",
 ];
 
