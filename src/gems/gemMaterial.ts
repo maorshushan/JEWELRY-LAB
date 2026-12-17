@@ -129,7 +129,7 @@ export function gemMaterial(cut: CutGeom, pathLimit: number) {
           trace(incident, n, camDir, iors.g, absorb.g, 1, front.g),
           trace(incident, n, camDir, iors.b, absorb.b, 2, front.b));
         col *= sparkleBoost;
-        col = mix(col, col + vec3(0.25, 0.45, 1.0) * 0.6, highlight);
+        col = mix(col, col + vec3(1.0, 0.82, 0.5) * 0.5, highlight);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

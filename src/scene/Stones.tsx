@@ -62,7 +62,7 @@ function GemMesh({ stone }: { stone: Stone }) {
         sheenRoughness={0.4}
         transmission={gem.id === "moonstone" ? 0.35 : 0}
         thickness={2}
-        emissive={selected ? new THREE.Color("#3b6cff") : new THREE.Color(0)}
+        emissive={selected ? new THREE.Color("#c9a15c") : new THREE.Color(0)}
         emissiveIntensity={selected ? 0.25 : 0}
       />
     </mesh>
@@ -111,7 +111,7 @@ function StoneInstance({ stone, build, twin, metal }: { stone: Stone; build: Rin
       {selected && (
         <mesh position={[0, Math.max(0.15, gy + cut.crown * stone.size + 0.1), 0]} rotation-x={-Math.PI / 2} renderOrder={10}>
           <ringGeometry args={[halo, halo + 0.22, 48]} />
-          <meshBasicMaterial color="#4f7cff" transparent opacity={0.9} depthTest={false} toneMapped={false} />
+          <meshBasicMaterial color="#c9a15c" transparent opacity={0.9} depthTest={false} toneMapped={false} />
         </mesh>
       )}
     </group>

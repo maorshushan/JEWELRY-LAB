@@ -85,4 +85,4 @@ Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postproces
 
 - The studio lighting HDRs in `public/hdr/` and the gem-rendering approach (tracing rays through convex facet planes) come from [Mobicat's Jewels](https://github.com/shaarmander/mobicats-jewels), MIT. See [`public/hdr/LICENSE-mobicat.txt`](public/hdr/LICENSE-mobicat.txt).
 - npm dependencies are under MIT, except `postprocessing`, which is under the Zlib license.
-- Fonts: Inter and JetBrains Mono, bundled via `@fontsource`, under the SIL Open Font License 1.1.
+- Fonts: Fraunces and Manrope, bundled via `@fontsource-variable`, under the SIL Open Font License 1.1.
