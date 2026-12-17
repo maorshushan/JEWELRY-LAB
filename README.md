@@ -19,6 +19,7 @@ A browser-based studio for designing rings, bracelets, earrings and pendants. Sh
   - Liquid Metal (with an animated *Live flow*), Dripping Coat, Twist, Wave Band, Ripples
   - Crystal Facets, Hammered, Organic Cells, Rough Noise / lava, Rope Braid, Glitch
   - Engraved Pattern (knurl, lines, milgrain dots, scales, waves, checker, Greek key)
+  - Wrap Around Stone: the band curves into an S past a chosen stone (bypass), widens to cradle it with a rim of metal, or both (swirl), like contour and nestled rings
   - Milgrain: rows of tiny beads along the edges, the centre line or both; on pendants and earrings they follow the outline, on the front, the back or both
   - Stamp: pick a symbol from a gallery, type your own text, draw a shape, or load an SVG or black-and-white image (with threshold and invert). Embossed or debossed, single or repeated. Edges use a signed distance field with a bevel the mesh can resolve, so they stay smooth at every quality setting.
 - **Stones**: 12 cuts (round, oval, cushion, princess, emerald, asscher, pear, marquise, trillion, baguette, cabochon, pearl) and 26 gem materials, with custom tints. Settings: 4 or 6 prongs, bezel, flush (gypsy), or bare.

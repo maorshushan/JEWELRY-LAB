@@ -19,6 +19,8 @@ export interface RingCtx {
   shape: ShapeParams;
   /** set for pendants and studs: a solid plate W × H mm, T thick at the edge, facing +Z */
   plate?: { W: number; H: number; T: number; faceRows: number };
+  /** the design's stones (where they sit), for filters that shape the band around them */
+  stones?: { u: number; v: number; size: number }[];
   normals(): Float32Array; // normals of the current positions
   touch(): void; // mark positions changed
 }
@@ -879,7 +881,61 @@ FILTERS.milgrain = {
   },
 };
 
+FILTERS.nest = {
+  type: "nest",
+  name: "Wrap Around Stone",
+  icon: "Ws",
+  blurb: "The band curves and widens around a stone, like a bypass or a nestled contour ring. Pick the stone by its number in the Stones tab.",
+  params: [
+    { key: "mode", label: "Style", type: "select", default: "swirl", options: [
+      { value: "bypass", label: "Bypass (S-curve)" }, { value: "cradle", label: "Cradle (widens around it)" }, { value: "swirl", label: "Swirl (both)" },
+    ] },
+    { key: "stone", label: "Stone number", type: "range", min: 1, max: 30, step: 1, default: 1 },
+    { key: "amount", label: "Curve", type: "range", min: 0, max: 6, step: 0.05, default: 1.6, unit: "mm" },
+    { key: "length", label: "Curve length", type: "range", min: 3, max: 40, step: 0.5, default: 12, unit: "mm" },
+    { key: "flip", label: "Flip the curve", type: "toggle", default: false },
+    { key: "rim", label: "Metal around the stone", type: "range", min: 0, max: 2, step: 0.05, default: 0.45, unit: "mm" },
+  ],
+  apply(ctx, p, region) {
+    const st = ctx.stones?.[Math.round(num(p, "stone")) - 1];
+    if (!st) return;
+    const { NU, NV, pos } = ctx;
+    const mode = String(p.mode);
+    const A = num(p, "amount") * (p.flip ? -1 : 1);
+    const L = Math.max(1, num(p, "length")) / 2;
+    const rim = num(p, "rim");
+    const ts = st.u * TAU;
+    const Rout = ctx.R + ctx.shape.thickness;
+    for (let i = 0; i < NU; i++) {
+      const dmm = wrapAngle(ctx.theta[i] - ts) * Rout;
+      const t = dmm / L;
+      if (Math.abs(t) >= 1.6) continue;
+      const w = region[i];
+      // S-curve: out to one side before the stone, to the other after, crossing under it
+      let shift = 0;
+      if (mode !== "cradle" && Math.abs(t) < 1) shift = -A * Math.sin(Math.PI * t) * (1 - t * t) * 1.3;
+      // cradle: the band widens to hold the stone with a rim of metal, then narrows back
+      let sc = 1;
+      if (mode !== "bypass") {
+        const need = (st.size + 2 * rim) / Math.max(0.3, ctx.wid[i]);
+        const u = dmm / Math.max(0.6, st.size * 0.5 + rim + 1.2);
+        if (need > 1 && Math.abs(u) < 1) sc = 1 + (need - 1) * (1 - u * u) ** 2;
+      }
+      shift *= w;
+      sc = 1 + (sc - 1) * w;
+      if (shift === 0 && sc === 1) continue;
+      // widen about the stone, which may sit off the centre line (v = ±0.25 is the edge of the outer face)
+      const zs = Math.sin(Math.max(-0.25, Math.min(0.25, st.v)) * TAU) * ctx.wid[i] * 0.5;
+      for (let j = 0; j < NV; j++) {
+        const q = (i * NV + j) * 3 + 2;
+        pos[q] = (pos[q] - zs) * sc + zs + shift;
+      }
+    }
+    ctx.touch();
+  },
+};
+
 export const FILTER_ORDER = [
-  "stamp", "fluid", "melt", "twist", "wave", "crystal", "hammered", "organic", "noise", "ripple", "rope", "pattern", "milgrain", "glitch",
+  "stamp", "fluid", "melt", "twist", "wave", "crystal", "hammered", "organic", "noise", "ripple", "rope", "pattern", "milgrain", "nest", "glitch",
 ];
 
