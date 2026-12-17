@@ -1,5 +1,6 @@
 import type { ParamValue, ShapeParams } from "../types";
 import { mulberry32, simplex, smoothstep, worley } from "./noise";
+import { sampleSDF, stampSDF } from "./stampMask";
 
 export interface RingCtx {
   NU: number;
@@ -25,7 +26,9 @@ export type ParamDef =
   | { key: string; label: string; type: "toggle"; default: boolean }
   | { key: string; label: string; type: "select"; options: { value: string; label: string }[]; default: string }
   | { key: string; label: string; type: "seed"; default: number }
-  | { key: string; label: string; type: "text"; default: string; showIf?: [string, string] };
+  | { key: string; label: string; type: "text"; default: string; showIf?: [string, string] }
+  | { key: string; label: string; type: "stamp-source"; default: string; maskKey: string; textKey: string }
+  | { key: string; label: string; type: "hidden"; default: string };
 
 export type Params = Record<string, ParamValue>;
 
@@ -100,16 +103,10 @@ export const FILTERS: Record<string, FilterDef> = {
     type: "stamp",
     name: "Stamp",
     icon: "St",
-    blurb: "Press a symbol or your own text into the metal (debossed) or raise it (embossed). Use it once or repeat it around the ring.",
+    blurb: "Press a symbol, your own text, a drawing or an image into the metal (debossed) or raise it (embossed). Use it once or repeat it around the ring.",
     params: [
-      { key: "glyph", label: "Symbol", type: "select", default: "♥", options: [
-        { value: "♥", label: "♥ Heart" }, { value: "★", label: "★ Star" }, { value: "☾", label: "☾ Moon" },
-        { value: "✦", label: "✦ Sparkle" }, { value: "✿", label: "✿ Flower" }, { value: "⚡", label: "⚡ Bolt" },
-        { value: "♛", label: "♛ Crown" }, { value: "∞", label: "∞ Infinity" }, { value: "☯", label: "☯ Yin-yang" },
-        { value: "⚓", label: "⚓ Anchor" }, { value: "✝", label: "✝ Cross" }, { value: "☮", label: "☮ Peace" },
-        { value: "●", label: "● Dot" }, { value: "■", label: "■ Square" }, { value: "▲", label: "▲ Triangle" },
-        { value: "text", label: "Aa Custom text" },
-      ] },
+      { key: "glyph", label: "Stamp", type: "stamp-source", default: "♥", maskKey: "mask", textKey: "text" },
+      { key: "mask", label: "Custom shape", type: "hidden", default: "" },
       { key: "text", label: "Text", type: "text", default: "AB", showIf: ["glyph", "text"] },
       { key: "size", label: "Size", type: "range", min: 1, max: 16, step: 0.1, default: 5, unit: "mm" },
       { key: "depth", label: "Depth (− deboss / + emboss)", type: "range", min: -1, max: 1, step: 0.01, default: -0.3, unit: "mm" },
@@ -121,10 +118,17 @@ export const FILTERS: Record<string, FilterDef> = {
       { key: "bold", label: "Bold", type: "toggle", default: true },
     ],
     apply(ctx, p, region) {
-      const glyph = String(p.glyph) === "text" ? String(p.text || " ") : String(p.glyph);
-      const map = stampMap(glyph, num(p, "soft"), !!p.bold);
-      if (!map) return;
-      const size = num(p, "size"), depth = num(p, "depth"), rep = Math.max(1, Math.round(num(p, "repeat")));
+      const kind = String(p.glyph);
+      const source = kind === "text" ? String(p.text || "").trim() : kind === "custom" ? String(p.mask || "") : kind;
+      if (!source) return;
+      const sdf = stampSDF(source, !!p.bold);
+      if (!sdf) return;
+      const size = Math.max(0.1, num(p, "size")), depth = num(p, "depth"), rep = Math.max(1, Math.round(num(p, "repeat")));
+      // Bevel the edge over a width the mesh can resolve: at least ~2 grid cells, so the
+      // outline is smooth at every resolution (sharper at higher ones), plus the chosen softness.
+      const softW = size * (0.006 + num(p, "soft") * 0.12);
+      const { NU, NV, base } = ctx;
+      const gap = (a: number, b: number) => Math.hypot(base[a * 3] - base[b * 3], base[a * 3 + 1] - base[b * 3 + 1], base[a * 3 + 2] - base[b * 3 + 2]);
       const rot = (num(p, "rotation") * Math.PI) / 180;
       const cr = Math.cos(rot), sr = Math.sin(rot);
       const a0 = (num(p, "angle") * Math.PI) / 180;
@@ -138,8 +142,13 @@ export const FILTERS: Record<string, FilterDef> = {
         const ls = -(da / TAU) * C;
         const lz = z - across * ctx.wid[i];
         const x = (ls * cr - lz * sr) / size, y = (ls * sr + lz * cr) / size;
-        if (Math.abs(x) > 0.5 || Math.abs(y) > 0.5) return 0;
-        return depth * sampleMap(map, x + 0.5, 0.5 - y);
+        if (Math.abs(x) > 0.75 || Math.abs(y) > 0.75) return 0;
+        // local grid spacing (the mesh is much coarser across a wide signet face than around a band)
+        const k = i * NV + j;
+        const cell = Math.max(gap(k, ((i + 1) % NU) * NV + j), gap(k, i * NV + ((j + 1) % NV)));
+        const bevel = Math.max(softW, cell * 3);
+        const d = sampleSDF(sdf, x + 0.5, 0.5 - y) * size; // mm, + inside
+        return depth * smoothstep(-bevel * 0.5, bevel * 0.5, d);
       });
     },
   },
@@ -654,56 +663,3 @@ export const FILTER_ORDER = [
   "stamp", "fluid", "melt", "twist", "wave", "crystal", "hammered", "organic", "noise", "ripple", "rope", "pattern", "glitch",
 ];
 
-// ---- stamp height maps (rendered from a glyph on a canvas) ----
-interface HeightMap { size: number; data: Float32Array }
-const stampCache = new Map<string, HeightMap | null>();
-
-function stampMap(glyph: string, soft: number, bold: boolean): HeightMap | null {
-  const key = glyph + "|" + soft.toFixed(2) + "|" + bold;
-  if (stampCache.has(key)) return stampCache.get(key)!;
-  if (typeof document === "undefined") return null;
-  const S = 256;
-  const cv = document.createElement("canvas");
-  cv.width = cv.height = S;
-  const g = cv.getContext("2d", { willReadFrequently: true })!;
-  g.fillStyle = "#000";
-  g.fillRect(0, 0, S, S);
-  g.fillStyle = "#fff";
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  const len = [...glyph].length;
-  let fontPx = len <= 1 ? S * 0.86 : (S * 1.5) / len;
-  g.font = `${bold ? "800" : "500"} ${fontPx}px "Segoe UI Symbol","Noto Sans Symbols 2","Apple Symbols","DejaVu Sans",system-ui,sans-serif`;
-  const m = g.measureText(glyph);
-  if (m.width > S * 0.92) {
-    fontPx *= (S * 0.92) / m.width;
-    g.font = `${bold ? "800" : "500"} ${fontPx}px system-ui,sans-serif`;
-  }
-  const blur = 1 + soft * 10;
-  const tmp = document.createElement("canvas");
-  tmp.width = tmp.height = S;
-  const tg = tmp.getContext("2d")!;
-  tg.fillStyle = "#fff";
-  tg.textAlign = "center";
-  tg.textBaseline = "middle";
-  tg.font = g.font;
-  tg.fillText(glyph, S / 2, S / 2 + fontPx * 0.04);
-  g.filter = `blur(${blur}px)`;
-  g.drawImage(tmp, 0, 0);
-  g.filter = "none";
-  const img = g.getImageData(0, 0, S, S).data;
-  const data = new Float32Array(S * S);
-  for (let i = 0; i < S * S; i++) data[i] = Math.max(img[i * 4], img[i * 4 + 1], img[i * 4 + 2], img[i * 4 + 3] > 0 ? 0 : 0) / 255;
-  const out = { size: S, data };
-  stampCache.set(key, out);
-  return out;
-}
-
-function sampleMap(m: HeightMap, u: number, v: number) {
-  const S = m.size;
-  const x = Math.min(S - 1.001, Math.max(0, u * (S - 1))), y = Math.min(S - 1.001, Math.max(0, v * (S - 1)));
-  const x0 = Math.floor(x), y0 = Math.floor(y), tx = x - x0, ty = y - y0;
-  const d = m.data;
-  const a = d[y0 * S + x0], b = d[y0 * S + x0 + 1], c = d[(y0 + 1) * S + x0], e = d[(y0 + 1) * S + x0 + 1];
-  return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + e * tx) * ty;
-}

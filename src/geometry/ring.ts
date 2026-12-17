@@ -12,6 +12,21 @@ export const RESOLUTIONS = {
 } as const;
 export type Resolution = keyof typeof RESOLUTIONS;
 
+/**
+ * Grid size for a shape. The rows across the profile are added for wide or tall
+ * pieces (signet faces) so the spacing across stays close to the spacing around,
+ * which keeps stamps and other fine detail from looking stretched or stair-stepped.
+ */
+export function gridSize(s: ShapeParams, res: Resolution): [number, number] {
+  const [NU, NV] = RESOLUTIONS[res];
+  const T = Math.max(s.thickness, s.topThickness), W = Math.max(s.width, s.topWidth);
+  const around = (Math.PI * 2 * (s.innerDiameter / 2 + T)) / NU;
+  const perimeter = 2 * (W + T) * 0.92;
+  const wanted = perimeter / (around * 1.5);
+  const nv = Math.min(NV * 2, Math.max(NV, Math.ceil(wanted / 4) * 4));
+  return [NU, nv];
+}
+
 /** Normalised cross-section: x in [0,1] (inner → outer), z in [-1,1]. phi = 0 is the outer middle. */
 export function profilePoint(phi: number, s: ShapeParams, out: { x: number; z: number }) {
   const c = Math.cos(phi), sn = Math.sin(phi);
@@ -115,9 +130,9 @@ export function thicknessAt(s: ShapeParams, theta: number) {
 }
 
 export function buildRing(design: Design, res: Resolution, time = 0): RingBuild {
-  const [NU, NV] = RESOLUTIONS[res];
   const s = design.shape;
   const R = s.innerDiameter / 2;
+  const [NU, NV] = gridSize(s, res);
   const n = NU * NV;
   const base = new Float32Array(n * 3);
   const theta = new Float32Array(NU), phi = new Float32Array(NV);

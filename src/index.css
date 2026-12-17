@@ -301,3 +301,51 @@ input[type="color"] { width: 44px; height: 36px; border: 1px solid var(--line); 
 .icon-btn svg, .btn svg, .fab svg { display: block; flex: none; }
 .btn { display: inline-flex; align-items: center; gap: 6px; }
 .stage-readout { pointer-events: none; background: rgba(255, 255, 255, .88); backdrop-filter: blur(6px); }
+
+/* ---- stamp gallery ---- */
+.stamp-src { display: grid; gap: 8px; }
+.stamp-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 6px; }
+.stamp-tile {
+  position: relative; aspect-ratio: 1; display: grid; place-items: center; padding: 0;
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink);
+  cursor: pointer; transition: border-color .12s, background .12s; touch-action: manipulation;
+}
+.stamp-tile:hover { border-color: var(--line-strong); }
+.stamp-tile:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.stamp-tile[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.stamp-tile__art { display: grid; place-items: center; width: 100%; height: 100%; }
+.stamp-tile__art img { width: 70%; height: 70%; object-fit: contain; }
+.stamp-tile:has(.stamp-tile__cap) .stamp-tile__art { height: 72%; align-self: start; }
+.stamp-tile__cap { position: absolute; bottom: 3px; left: 0; right: 0; font-size: 10px; line-height: 12px; font-weight: 600; color: var(--ink-muted); text-align: center; }
+.stamp-tile--action { border-style: dashed; color: var(--accent); background: transparent; }
+.stamp-tile--action .stamp-tile__cap { color: var(--accent); }
+.stamp-glyph { font-size: 24px; line-height: 1; }
+.stamp-glyph--text { font: 600 18px/1 var(--font-display); }
+
+.stamp-modal { width: min(560px, 100%); }
+.stamp-modal .jl-modal__body { gap: var(--space-4); }
+.stamp-canvas { position: relative; width: min(100%, 440px); aspect-ratio: 1; margin: 0 auto; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); overflow: hidden; }
+.stamp-canvas canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.stamp-canvas canvas.erasing { cursor: cell; }
+.stamp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.stamp-tools .jl-seg button { display: inline-flex; align-items: center; gap: 6px; }
+.stamp-tools__end { margin-left: auto; display: flex; gap: var(--space-2); }
+.stamp-brush { display: flex; align-items: center; gap: var(--space-2); }
+.stamp-brush input { width: 110px; accent-color: var(--accent); }
+.stamp-brush--wide { flex: 1; }
+.stamp-brush--wide input { flex: 1; width: auto; }
+.stamp-brush__dot { display: inline-block; min-width: 3px; min-height: 3px; border-radius: 50%; background: var(--ink); }
+.stamp-hint { font-size: 13px; color: var(--ink-muted); }
+.stamp-foot-actions { display: flex; gap: var(--space-2); margin-left: auto; }
+.stamp-drop {
+  display: grid; justify-items: center; gap: 6px; padding: var(--space-12) var(--space-6);
+  border: 1.5px dashed var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); cursor: pointer; font: inherit;
+}
+.stamp-drop:hover { border-color: var(--accent); color: var(--accent); }
+.stamp-drop span { font-size: 13px; color: var(--ink-muted); }
+.stamp-file { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ink-muted); }
+.stamp-error { margin: 0; color: var(--danger); font-size: 13px; }
+@media (max-width: 600px) {
+  .stamp-hint { display: none; }
+  .stamp-brush input { width: 90px; }
+}

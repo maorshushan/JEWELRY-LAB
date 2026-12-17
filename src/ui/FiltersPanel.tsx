@@ -3,9 +3,16 @@ import { useStore } from "../store";
 import { FILTERS, FILTER_ORDER, REGION_PARAMS, type ParamDef } from "../geometry/filters";
 import { makeFilter } from "../data/presets";
 import { Section, Seed, Select, Slider, TextInput, Toggle } from "./controls";
+import { StampSourceControl } from "./StampSource";
 import type { FilterInstance, ParamValue } from "../types";
 
-export function ParamControl({ def, value, onChange }: { def: ParamDef; value: ParamValue; onChange: (v: ParamValue) => void }) {
+export function ParamControl({ def, value, onChange, params, setParams }: {
+  def: ParamDef;
+  value: ParamValue;
+  onChange: (v: ParamValue) => void;
+  params?: Record<string, ParamValue>;
+  setParams?: (patch: Record<string, ParamValue>) => void;
+}) {
   switch (def.type) {
     case "range":
       return <Slider label={def.label} value={Number(value)} min={def.min} max={def.max} step={def.step} unit={def.unit} onChange={onChange} />;
@@ -17,6 +24,17 @@ export function ParamControl({ def, value, onChange }: { def: ParamDef; value: P
       return <Seed label={def.label} value={Number(value)} onChange={onChange} />;
     case "text":
       return <TextInput label={def.label} value={String(value)} onChange={onChange} />;
+    case "stamp-source":
+      return (
+        <StampSourceControl
+          label={def.label}
+          value={String(value)}
+          mask={String(params?.[def.maskKey] ?? "")}
+          onChange={(patch) => (setParams ? setParams(patch) : onChange(patch[def.key] ?? value))}
+        />
+      );
+    case "hidden":
+      return null;
   }
 }
 
@@ -38,7 +56,7 @@ function FilterCard({ f, index, count }: { f: FilterInstance; index: number; cou
       if (j < 0 || j >= d.filters.length) return;
       [d.filters[i], d.filters[j]] = [d.filters[j], d.filters[i]];
     });
-  const visible = def.params.filter((p) => p.type !== "text" || !p.showIf || String(f.params[p.showIf[0]]) === p.showIf[1]);
+  const visible = def.params.filter((p) => p.type !== "hidden" && (p.type !== "text" || !p.showIf || String(f.params[p.showIf[0]]) === p.showIf[1]));
   return (
     <div className={"filter-card" + (selected ? " open" : "") + (f.enabled ? "" : " disabled")}>
       <div className="filter-head" onClick={() => useStore.getState().selectFilter(selected ? null : f.id)}>
@@ -57,7 +75,14 @@ function FilterCard({ f, index, count }: { f: FilterInstance; index: number; cou
         <div className="filter-body">
           <p className="blurb">{def.blurb}</p>
           {visible.map((p) => (
-            <ParamControl key={p.key} def={p} value={f.params[p.key] ?? p.default} onChange={(v) => upd((x) => void (x.params[p.key] = v), f.id + p.key)} />
+            <ParamControl
+              key={p.key}
+              def={p}
+              value={f.params[p.key] ?? p.default}
+              params={f.params}
+              onChange={(v) => upd((x) => void (x.params[p.key] = v), f.id + p.key)}
+              setParams={(patch) => upd((x) => void Object.assign(x.params, patch))}
+            />
           ))}
           <button className="btn link" onClick={() => setShowRegion(!showRegion)}>
             {showRegion ? "▾" : "▸"} Region: {Number(f.params.regionSpan) >= 359.5 ? "whole ring" : `${f.params.regionSpan}° around ${f.params.regionCenter}°`}

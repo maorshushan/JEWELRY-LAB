@@ -13,7 +13,7 @@ A browser-based studio for designing rings. Shape a band, stack creative filters
   - Liquid Metal (with an animated *Live flow*), Dripping Coat, Twist, Wave Band, Ripples
   - Crystal Facets, Hammered, Organic Cells, Rough Noise / lava, Rope Braid, Glitch
   - Engraved Pattern (knurl, lines, milgrain dots, scales, waves, checker, Greek key)
-  - Stamp (a symbol or custom text, embossed or debossed, single or repeated)
+  - Stamp: pick a symbol from a gallery, type your own text, draw a shape, or load an SVG or black-and-white image (with threshold and invert). Embossed or debossed, single or repeated. Edges use a signed distance field with a bevel the mesh can resolve, so they stay smooth at every quality setting.
 - **Stones**: 12 cuts (round, oval, cushion, princess, emerald, asscher, pear, marquise, trillion, baguette, cabochon, pearl) and 26 gem materials, with custom tints. Settings: 4 or 6 prongs, bezel, flush (gypsy), or bare.
   - Drag stones directly on the ring with a mouse or a finger. The stone stays exactly under the pointer and slides along the edge without jumping to the far side. Each drag is a single undo step.
   - Tap to place, mirrored twins, pavé rows, and random scatter.
@@ -53,7 +53,7 @@ npm run build
 
 ```
 src/
-  geometry/   ring mesh (parametric grid), filters, stone settings, noise
+  geometry/   ring mesh (parametric grid), filters, stamp masks (SDF), stone settings, noise
   gems/       cut generators and the ray-traced gem shader
   scene/      three.js / react-three-fiber viewer, ring, stones, pointer & touch interaction
   home/       home page (pieces, collections) and the New piece modal
