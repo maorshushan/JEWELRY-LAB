@@ -120,23 +120,28 @@ function customMotif(o: OpenworkParams, flat: boolean) {
   const N = Math.max(1, Math.round(o.symmetry ?? 1)), step = (Math.PI * 2) / N;
   const sz = Math.max(0.05, o.elemSize ?? 0.6), off = o.elemOffset ?? 0;
   const t = ((o.elemTurn ?? 0) * Math.PI) / 180, ct = Math.cos(t), st = Math.sin(t);
+  // one copy, pointing up from the middle (angle measured from straight up)
+  const one = (x: number, y: number) => {
+    y -= off;
+    const lx = (x * ct + y * st) / sz, ly = (-x * st + y * ct) / sz;
+    // far from the element: a lower bound on the distance is enough, and much cheaper
+    const far = Math.max(Math.abs(lx), Math.abs(ly)) - 0.5;
+    if (far > 0.25) return far * sz;
+    return -sampleSDF(sdf, lx + 0.5, 0.5 - ly) * sz;
+  };
+  const rot = Array.from({ length: N }, (_, i) => [Math.cos(i * step), Math.sin(i * step)]);
   return (u: number, v0: number) => {
     // a pendant is seen with +y up; on a band the element's top points along +across
     const v = flat ? -v0 : v0;
-    let x = u, y = v;
-    if (N > 1 || o.kaleido) {
-      // fold every copy onto the one pointing up (angle measured from straight up)
-      let a = Math.atan2(u, v);
-      if (N > 1) a -= Math.round(a / step) * step;
-      if (o.kaleido) a = Math.abs(a);
-      const r = Math.hypot(u, v);
-      x = r * Math.sin(a);
-      y = r * Math.cos(a);
+    // the union of every copy turned round the middle (and its mirror image), so copies that are
+    // bigger than their slice overlap smoothly instead of being cut along straight lines
+    let d = Infinity;
+    for (const [c, sn] of rot) {
+      const x = u * c - v * sn, y = u * sn + v * c;
+      d = Math.min(d, one(x, y));
+      if (o.kaleido) d = Math.min(d, one(-x, y));
     }
-    y -= off;
-    const lx = (x * ct + y * st) / sz, ly = (-x * st + y * ct) / sz;
-    if (Math.abs(lx) > 0.75 || Math.abs(ly) > 0.75) return 0.3 * sz;
-    return -sampleSDF(sdf, lx + 0.5, 0.5 - ly) * sz;
+    return d;
   };
 }
 
@@ -151,7 +156,11 @@ export function openworkField(o: OpenworkParams & { flat?: boolean }) {
     const u = x / sx, v = y / sy;
     const f = frameSDF(o.frame, u, v);
     const frame = Number.isFinite(f) ? Math.abs(f * k) - w : Infinity;
-    if (custom) return Math.min(frame, custom(x / k, y / k) * k);
+    if (custom) {
+      // your design stays inside the frame, like the built-in motifs
+      const m = custom(x / k, y / k) * k;
+      return Math.min(frame, Number.isFinite(f) ? Math.max(m, f * k - w * 0.5) : m);
+    }
     const m = motifSDF(o.motif, u, v, reach) * k;
     // motif lines thicken a little so thin leaves stay printable
     return Math.min(frame, m - Math.max(0, 0.6 * w - 0.25));
