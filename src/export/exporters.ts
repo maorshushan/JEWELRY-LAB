@@ -130,7 +130,7 @@ export function exportSTL(design: Design, withStones: boolean) {
 export function exportOBJ(design: Design, withStones: boolean) {
   const parts = buildParts(design);
   const text = new OBJExporter().parse(metalGroup(parts, withStones));
-  download("# Jewelry Lab export, units: millimetres\n" + text, safeName(design) + ".obj", "text/plain");
+  download("# JEWELRY LAB export, units: millimetres\n" + text, safeName(design) + ".obj", "text/plain");
 }
 
 export async function exportGLB(design: Design) {

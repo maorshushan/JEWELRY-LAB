@@ -1,4 +1,6 @@
-# Jewelry Lab
+# JEWELRY LAB
+
+**by Maor Shushan** · [jewelrylab.maorshushan.com](https://jewelrylab.maorshushan.com)
 
 A browser-based studio for designing rings. Shape a band, stack creative filters on it, set and drag stones, pick metals and sizes, see the weight, and export a print-ready 3D model or a high-resolution photo. It runs entirely in the browser and works on desktop and on phones, with touch.
 
@@ -70,7 +72,7 @@ Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postproces
 
 ## License
 
-[MIT](LICENSE) © maorshushan and Jewelry Lab contributors.
+[MIT](LICENSE) © 2026 Maor Shushan.
 
 ### Third-party
 

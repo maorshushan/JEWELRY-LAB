@@ -3,6 +3,8 @@
   "private": true,
   "version": "0.1.0",
   "license": "MIT",
+  "author": "Maor Shushan",
+  "homepage": "https://jewelrylab.maorshushan.com",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -118,7 +118,7 @@ export default function App() {
       <header className="topbar">
         <div className="brand">
           <span className="logo">💍</span>
-          <span className="brand-name">Jewelry Lab</span>
+          <span className="brand-name">JEWELRY LAB<small>by Maor Shushan</small></span>
         </div>
         <input
           className="design-name"
