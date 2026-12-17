@@ -36,6 +36,12 @@ export function ProjectsModal() {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [filter, setFilter] = useState<string>("all"); // all | unsorted | collection id
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [armed, setArmed] = useState<string | null>(null); // two-tap delete confirmation
+  const [note, setNote] = useState<string | null>(null);
+  const arm = (id: string) => {
+    setArmed(id);
+    setTimeout(() => setArmed((a) => (a === id ? null : a)), 3000);
+  };
   const reload = useCallback(async () => {
     setProjects((await listProjects()).sort((a, b) => b.updatedAt - a.updatedAt));
     setCollections((await listCollections()).sort((a, b) => a.createdAt - b.createdAt));
@@ -77,23 +83,22 @@ export function ProjectsModal() {
                   📁 {c.name} <span>{projects.filter((p) => p.collectionId === c.id).length}</span>
                   <span className="coll-actions" onClick={(e) => e.stopPropagation()}>
                     <button className="icon-btn" title="Rename" onClick={() => setRenaming(c.id)}>✎</button>
-                    <button className="icon-btn danger" title="Delete collection" onClick={async () => {
-                      if (!confirm(`Delete collection "${c.name}"? Its designs move to Unsorted.`)) return;
+                    <button className={"icon-btn danger" + (armed === c.id ? " armed" : "")} title="Delete collection (designs move to Unsorted)" onClick={async () => {
+                      if (armed !== c.id) return arm(c.id);
                       await deleteCollection(c.id);
                       setFilter("all");
                       reload();
-                    }}>✕</button>
+                    }}>{armed === c.id ? "Delete?" : "✕"}</button>
                   </span>
                 </div>
               ),
             )}
             <button className="btn ghost" onClick={async () => {
-              const name = prompt("Collection name", "New collection");
-              if (!name) return;
-              const c = { id: uid(), name, createdAt: Date.now() };
+              const c = { id: uid(), name: `Collection ${collections.length + 1}`, createdAt: Date.now() };
               await putCollection(c);
               setFilter(c.id);
-              reload();
+              await reload();
+              setRenaming(c.id);
             }}>＋ New collection</button>
             <div className="backup">
               <button className="btn small ghost" onClick={() => {
@@ -110,14 +115,15 @@ export function ProjectsModal() {
                   if (!f) return;
                   try {
                     const n = await importBackup(await f.text());
-                    alert(`Restored ${n} designs.`);
+                    setNote(`Restored ${n} designs.`);
                     reload();
                   } catch (err) {
-                    alert(String(err));
+                    setNote(String(err));
                   }
                 }} />
               </label>
             </div>
+            {note && <p className="hint">{note}</p>}
           </aside>
           <main>
             <div className="toolbar-row">
@@ -170,12 +176,12 @@ export function ProjectsModal() {
                       await putProject({ ...p, id: uid(), name: p.name + " copy", createdAt: Date.now(), updatedAt: Date.now() });
                       reload();
                     }}>⧉</button>
-                    <button className="icon-btn danger" title="Delete" onClick={async () => {
-                      if (!confirm(`Delete "${p.name}"?`)) return;
+                    <button className={"icon-btn danger" + (armed === p.id ? " armed" : "")} title={armed === p.id ? "Tap again to delete" : "Delete"} onClick={async () => {
+                      if (armed !== p.id) return arm(p.id);
                       await deleteProject(p.id);
                       if (p.id === projectId) useStore.getState().setProject(null);
                       reload();
-                    }}>🗑</button>
+                    }}>{armed === p.id ? "Delete?" : "🗑"}</button>
                   </div>
                 </div>
               ))}

@@ -104,7 +104,9 @@ export function ExportPanel() {
 
 export function ShareButton() {
   const [copied, setCopied] = useState(false);
+  const [fallback, setFallback] = useState<string | null>(null);
   return (
+    <>
     <button className="btn" onClick={async () => {
       const url = shareLink(useStore.getState().design);
       try {
@@ -113,8 +115,14 @@ export function ShareButton() {
         setCopied(true);
         setTimeout(() => setCopied(false), 1800);
       } catch {
-        prompt("Copy this link", url);
+        setFallback(url);
       }
     }}>{copied ? "✓ Link copied" : "🔗 Share link"}</button>
+    {fallback && (
+      <div className="share-fallback" onClick={() => setFallback(null)}>
+        <input readOnly value={fallback} onFocus={(e) => e.target.select()} onClick={(e) => e.stopPropagation()} autoFocus />
+      </div>
+    )}
+    </>
   );
 }

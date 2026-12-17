@@ -293,3 +293,7 @@ input[type="color"] { width: 44px; height: 36px; border: 1px solid var(--line); 
   .num { font-size: 16px; width: 64px; } /* prevents iOS zoom on focus */
   select, .ctl.text input, .design-name { font-size: 16px; }
 }
+
+.icon-btn.armed { width: auto; padding: 0 8px; background: #fdeceb; font-size: 12px; font-weight: 700; }
+.share-fallback { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.share-fallback input { width: min(560px, 100%); padding: 12px; border-radius: 12px; border: 1px solid var(--line); font-size: 14px; }
