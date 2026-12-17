@@ -4,7 +4,7 @@ import { sampleSurface, type RingBuild } from "../geometry/ring";
 import { useRuntime } from "../runtime";
 import { useStore } from "../store";
 import { GEMS, METALS, gemById } from "../data/materials";
-import { CUTS, caratWeight } from "../gems/cuts";
+import { CUTS, caratWeight, getCut } from "../gems/cuts";
 import { makeStone, uid } from "../data/presets";
 import { ColorPick, Section, Select, Slider, Swatches, Toggle } from "./controls";
 import type { CutId, SettingType, Stone } from "../types";
@@ -96,45 +96,124 @@ function usePreview(stones: Stone[]) {
   return () => setAdded(stones);
 }
 
+/** Pavé patterns: the cuts repeat in this order along the row. */
+const PAVE_PATTERNS: { id: string; label: string; cuts: CutId[] }[] = [
+  { id: "single", label: "One cut", cuts: [] },
+  { id: "round-baguette", label: "Round + baguette", cuts: ["round", "baguette"] },
+  { id: "round-marquise", label: "Round + marquise", cuts: ["round", "marquise"] },
+  { id: "round-pear", label: "Round + pear", cuts: ["round", "pear"] },
+  { id: "round-oval", label: "Round + oval", cuts: ["round", "oval"] },
+  { id: "round-round-marquise", label: "Two rounds + marquise", cuts: ["round", "round", "marquise"] },
+  { id: "baguette-princess", label: "Baguette + princess", cuts: ["baguette", "princess"] },
+];
+
+/** Cumulative surface length around the piece at a fixed v, for spacing stones by real distance. */
+function arcTable(build: RingBuild, v: number, N = 256) {
+  const s = new Float64Array(N + 1);
+  let prev = sampleSurface(build, 0, v).pos;
+  for (let k = 1; k <= N; k++) {
+    const p = sampleSurface(build, k / N, v).pos;
+    s[k] = s[k - 1] + p.distanceTo(prev);
+    prev = p;
+  }
+  return s;
+}
+const arcAt = (t: Float64Array, u: number) => {
+  const N = t.length - 1, x = (((u % 1) + 1) % 1) * N, i = Math.min(N - 1, Math.floor(x));
+  return t[i] + (t[i + 1] - t[i]) * (x - i);
+};
+const uAtArc = (t: Float64Array, len: number) => {
+  const N = t.length - 1, total = t[N];
+  const L = ((len % total) + total) % total;
+  let lo = 0, hi = N;
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    if (t[m] <= L) lo = m;
+    else hi = m;
+  }
+  return (lo + (L - t[lo]) / Math.max(1e-9, t[lo + 1] - t[lo])) / N;
+};
+/** Elongated cuts lie along the row; returns the rotation and how much row each stone takes. */
+const alongRow = (cut: CutId, size: number) => {
+  const len = getCut(cut).length;
+  return len > 1.05 ? { rotation: 90, extent: size * len } : { rotation: 0, extent: size };
+};
+
 function PaveTool() {
   const mutate = useStore((s) => s.mutate);
-  const shape = useStore((s) => s.design.shape);
   const [count, setCount] = useState(9);
   const [size, setSize] = useState(1.5);
   const [gap, setGap] = useState(0.25);
   const [center, setCenter] = useState(90);
   const [v, setV] = useState(0);
   const [setting, setSetting] = useState<SettingType>("flush");
+  const [pattern, setPattern] = useState("single");
+  const [cut, setCut] = useState<CutId>("round");
+  const [accent, setAccent] = useState(1);
+  const [eternity, setEternity] = useState(false);
   const build = useRuntime((s) => s.build);
   const plate = !!build?.plate;
+  const closed = !!build && !build.open;
   // on a plate the row follows the outline at a set distance from the centre
   const [ring, setRing] = useState(0.75);
   const rowV = plate && build ? ring * plateFaceV(build) : v;
-  const circ = useMemo(
-    () => (plate && build ? loopLength(build, rowV) : Math.PI * (shape.innerDiameter + shape.thickness * 2)),
-    [plate, build, rowV, shape.innerDiameter, shape.thickness],
-  );
-  const stones = useMemo(() => {
-    const step = (size + gap) / Math.max(1, circ);
-    return Array.from({ length: count }, (_, i) => makeStone({ size, setting, u: center / 360 + (i - (count - 1) / 2) * step, v: rowV }));
-  }, [circ, count, size, gap, center, rowV, setting]);
-  const markAdded = usePreview(stones);
+  const table = useMemo(() => (build ? arcTable(build, rowV) : null), [build, rowV]);
+  const seq: CutId[] = pattern === "single" ? [cut] : PAVE_PATTERNS.find((p) => p.id === pattern)!.cuts;
+  const row = useMemo(() => {
+    if (!table) return { stones: [] as Stone[], count: 0, gap };
+    const total = table[table.length - 1];
+    const spec = (i: number) => {
+      const c = seq[i % seq.length];
+      const sz = i % seq.length === 0 ? size : +(size * accent).toFixed(2);
+      return { cut: c, size: sz, ...alongRow(c, sz) };
+    };
+    let n = count, g = gap;
+    if (eternity && closed) {
+      // as many whole repeats of the pattern as fit, then share out what's left between the gaps
+      const period = seq.reduce((a, _, i) => a + spec(i).extent + gap, 0);
+      n = Math.max(seq.length, Math.floor(total / period) * seq.length);
+      let used = 0;
+      for (let i = 0; i < n; i++) used += spec(i).extent;
+      g = (total - used) / n;
+    }
+    const specs = Array.from({ length: n }, (_, i) => spec(i));
+    const offs: number[] = [];
+    let x = 0;
+    specs.forEach((sp, i) => {
+      if (i) x += specs[i - 1].extent / 2 + g + sp.extent / 2;
+      offs.push(x);
+    });
+    const mid = eternity && closed ? 0 : x / 2;
+    const s0 = arcAt(table, center / 360);
+    const stones = specs.map((sp, i) =>
+      makeStone({ cut: sp.cut, size: sp.size, rotation: sp.rotation, setting, u: uAtArc(table, s0 + offs[i] - mid), v: rowV }),
+    );
+    return { stones, count: n, gap: g };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [table, count, size, gap, center, rowV, setting, pattern, cut, accent, eternity, closed]);
+  const markAdded = usePreview(row.stones);
   const add = () => {
-    mutate((d) => void d.stones.push(...stones.map((s) => ({ ...s, id: uid() }))));
+    mutate((d) => void d.stones.push(...row.stones.map((s) => ({ ...s, id: uid() }))));
     markAdded();
   };
   return (
     <>
       <p className="hint">The see-through stones show where the row will go.{plate ? " On a pendant or stud the row follows the outline." : ""}</p>
-      <Slider label="Stones" value={count} min={2} max={80} step={1} onChange={setCount} />
-      <Slider label="Stone size" value={size} min={0.8} max={4} step={0.05} unit="mm" onChange={setSize} />
-      <Slider label="Gap" value={gap} min={0} max={3} step={0.05} unit="mm" onChange={setGap} />
+      <Select label="Pattern" value={pattern} options={PAVE_PATTERNS.map((p) => ({ value: p.id, label: p.label }))} onChange={setPattern} />
+      {pattern === "single" && <Select label="Cut" value={cut} options={CUTS.map((c) => ({ value: c.id, label: c.name }))} onChange={(x) => setCut(x as CutId)} />}
+      {closed && <Toggle label="Full eternity (all the way around)" value={eternity} onChange={setEternity} />}
+      {eternity && closed
+        ? <p className="hint">{row.count} stones close the circle with {row.gap.toFixed(2)} mm between them.</p>
+        : <Slider label="Stones" value={count} min={2} max={80} step={1} onChange={setCount} />}
+      <Slider label="Stone size" value={size} min={0.8} max={4} step={0.05} unit="mm" onChange={setSize} hint={pattern === "single" ? undefined : "Width of the first cut in the pattern"} />
+      {pattern !== "single" && <Slider label="Accent size" value={accent} min={0.5} max={1.8} step={0.01} unit="×" onChange={setAccent} hint="Width of the other cuts, relative to the first" />}
+      <Slider label={eternity && closed ? "Smallest gap" : "Gap"} value={gap} min={0} max={3} step={0.05} unit="mm" onChange={setGap} />
       <Slider label="Centered at" value={center} min={0} max={360} step={1} unit="°" onChange={setCenter} />
       {plate
         ? <Slider label="From the centre" value={ring} min={0} max={0.95} step={0.01} onChange={setRing} hint="0 = the middle, 1 = the edge. Many stones close to the edge make a halo." />
         : <Slider label="Across" value={v} min={-0.45} max={0.45} step={0.01} onChange={setV} />}
       <Select label="Setting" value={setting} options={SETTINGS.map((s) => ({ value: s.id, label: s.name }))} onChange={(x) => setSetting(x as SettingType)} />
-      <button className="btn primary" onClick={add}>Add pavé row</button>
+      <button className="btn primary" onClick={add}>Add pavé row{row.stones.length ? ` (${row.stones.length})` : ""}</button>
     </>
   );
 }
@@ -198,18 +277,6 @@ function scatterOnPlate(build: RingBuild, o: { count: number; min: number; max: 
     i++;
   }
   return out;
-}
-
-/** Length of the loop at a fixed v, measured on the surface (a plate's outline is not a circle). */
-function loopLength(build: RingBuild, v: number) {
-  let len = 0;
-  let prev = sampleSurface(build, 0, v).pos;
-  for (let k = 1; k <= 96; k++) {
-    const p = sampleSurface(build, k / 96, v).pos;
-    len += p.distanceTo(prev);
-    prev = p;
-  }
-  return len;
 }
 
 function ScatterTool() {
