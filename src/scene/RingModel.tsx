@@ -4,6 +4,8 @@ import * as THREE from "three";
 import { buildRing, type Resolution } from "../geometry/ring";
 import { FILTERS } from "../geometry/filters";
 import { FINISHES, inlayById, metalById } from "../data/materials";
+import { inlayGeometry, inlayMaterialParams } from "./inlayMaterial";
+import type { Inlay, MetalChoice as BandMetal } from "../types";
 import { isMobileDevice, useStore } from "../store";
 import { useRuntime } from "../runtime";
 import type { MetalChoice } from "../types";
@@ -57,7 +59,7 @@ export function RingModel() {
   );
   const geometry = useMemo(() => toGeometry(build.positions, build.normals, build.index), [build]);
   const inlayGeoms = useMemo(
-    () => build.inlayMeshes.map((m) => ({ inlay: m.inlay, geometry: toGeometry(m.positions, m.normals, m.index) })),
+    () => build.inlayMeshes.map((m) => ({ inlay: m.inlay, geometry: inlayGeometry(m) })),
     [build],
   );
   useEffect(() => {
@@ -77,26 +79,26 @@ export function RingModel() {
       <mesh ref={meshRef} geometry={geometry} castShadow receiveShadow name="ring">
         <meshPhysicalMaterial {...mat} />
       </mesh>
-      {inlayGeoms.map(({ inlay, geometry: g }) => {
-        const p = inlayById(inlay.material);
-        const color = new THREE.Color(inlay.color ?? p.color);
-        return (
-          <mesh key={inlay.id} geometry={g}>
-            <meshPhysicalMaterial
-              color={color}
-              roughness={p.roughness}
-              metalness={0}
-              clearcoat={p.clearcoat ?? 0}
-              clearcoatRoughness={0.05}
-              iridescence={p.iridescence ?? 0}
-              iridescenceIOR={1.6}
-              iridescenceThicknessRange={[200, 900]}
-              emissive={p.emissive ? color : new THREE.Color(0)}
-              emissiveIntensity={p.emissive ?? 0}
-            />
-          </mesh>
-        );
-      })}
+      {inlayGeoms.map(({ inlay, geometry: g }) => (
+        <InlayMesh key={inlay.id} inlay={inlay} band={design.metal} geometry={g} />
+      ))}
     </group>
   );
+}
+
+function InlayMesh({ inlay, band, geometry }: { inlay: Inlay; band: BandMetal; geometry: THREE.BufferGeometry }) {
+  // a textured inlay rebuilds its texture when the tint changes; wait for the colour picker to settle
+  const [color, setColor] = useState(inlay.color);
+  useEffect(() => {
+    if (!inlayById(inlay.material).pattern) return setColor(inlay.color);
+    const t = setTimeout(() => setColor(inlay.color), 180);
+    return () => clearTimeout(t);
+  }, [inlay.color, inlay.material]);
+  const material = useMemo(
+    () => new THREE.MeshPhysicalMaterial(inlayMaterialParams({ ...inlay, color }, band)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [inlay.material, color, inlay.finish, band.finish],
+  );
+  useEffect(() => () => material.dispose(), [material]);
+  return <mesh geometry={geometry} material={material} castShadow receiveShadow />;
 }

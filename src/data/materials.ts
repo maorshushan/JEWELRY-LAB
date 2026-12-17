@@ -83,27 +83,41 @@ export const gemById = (id: string) => GEMS.find((g) => g.id === id) ?? GEMS[0];
 export interface InlayPreset {
   id: string;
   name: string;
+  group: "Stones" | "Enamel & resin" | "Organic" | "Metal";
   color: string;
   roughness: number;
   iridescence?: number;
   emissive?: number;
   clearcoat?: number;
+  /** procedural texture, tinted from the colour (see scene/inlayTextures.ts) */
+  pattern?: "wood" | "opal" | "malachite" | "turquoise" | "lapis" | "carbon" | "meteorite";
+  /** a metal inlay: the id of a metal in METALS */
+  metal?: string;
 }
 
 export const INLAYS: InlayPreset[] = [
-  { id: "opal", name: "Opal", color: "#dfeef2", roughness: 0.12, iridescence: 1, clearcoat: 1 },
-  { id: "blackopal", name: "Black Opal", color: "#13203a", roughness: 0.1, iridescence: 1, clearcoat: 1 },
-  { id: "turquoise", name: "Turquoise", color: "#3fbfb4", roughness: 0.35 },
-  { id: "malachite", name: "Malachite", color: "#138a55", roughness: 0.2, clearcoat: 0.6 },
-  { id: "lapis", name: "Lapis Lazuli", color: "#1f3d9a", roughness: 0.3 },
-  { id: "onyx", name: "Black Onyx", color: "#0b0b0c", roughness: 0.04, clearcoat: 1 },
-  { id: "enamel-red", name: "Red Enamel", color: "#b5121b", roughness: 0.08, clearcoat: 1 },
-  { id: "enamel-blue", name: "Blue Enamel", color: "#123c9c", roughness: 0.08, clearcoat: 1 },
-  { id: "enamel-white", name: "White Enamel", color: "#f1efe9", roughness: 0.1, clearcoat: 1 },
-  { id: "wood", name: "Dark Wood", color: "#5a3720", roughness: 0.55 },
-  { id: "carbon", name: "Carbon Fiber", color: "#1b1c1e", roughness: 0.25, clearcoat: 1 },
-  { id: "glow", name: "Glow Resin", color: "#57ffd2", roughness: 0.2, emissive: 2.2 },
-  { id: "meteorite", name: "Meteorite", color: "#8d9297", roughness: 0.3 },
+  { id: "opal", name: "Opal", group: "Stones", color: "#e4eef0", roughness: 0.08, iridescence: 0.35, clearcoat: 1, pattern: "opal" },
+  { id: "blackopal", name: "Black Opal", group: "Stones", color: "#14203a", roughness: 0.06, iridescence: 0.35, clearcoat: 1, pattern: "opal" },
+  { id: "turquoise", name: "Turquoise", group: "Stones", color: "#3fbfb4", roughness: 0.35, pattern: "turquoise" },
+  { id: "malachite", name: "Malachite", group: "Stones", color: "#138a55", roughness: 0.2, clearcoat: 0.6, pattern: "malachite" },
+  { id: "lapis", name: "Lapis Lazuli", group: "Stones", color: "#1f3d9a", roughness: 0.3, clearcoat: 0.4, pattern: "lapis" },
+  { id: "onyx", name: "Black Onyx", group: "Stones", color: "#0b0b0c", roughness: 0.04, clearcoat: 1 },
+  { id: "enamel-red", name: "Red Enamel", group: "Enamel & resin", color: "#b5121b", roughness: 0.08, clearcoat: 1 },
+  { id: "enamel-blue", name: "Blue Enamel", group: "Enamel & resin", color: "#123c9c", roughness: 0.08, clearcoat: 1 },
+  { id: "enamel-white", name: "White Enamel", group: "Enamel & resin", color: "#f1efe9", roughness: 0.1, clearcoat: 1 },
+  { id: "glow", name: "Glow Resin", group: "Enamel & resin", color: "#57ffd2", roughness: 0.2, emissive: 2.2 },
+  { id: "wood", name: "Dark Wood", group: "Organic", color: "#5a3720", roughness: 0.55, clearcoat: 0.3, pattern: "wood" },
+  { id: "wood-light", name: "Light Wood", group: "Organic", color: "#b98a57", roughness: 0.55, clearcoat: 0.3, pattern: "wood" },
+  { id: "carbon", name: "Carbon Fiber", group: "Organic", color: "#1b1c1e", roughness: 0.25, clearcoat: 1, pattern: "carbon" },
+  { id: "meteorite", name: "Meteorite", group: "Metal", color: "#8d9297", roughness: 0.3, pattern: "meteorite", metal: "steel" },
+  { id: "m-y18", name: "Yellow Gold", group: "Metal", color: "#eec170", roughness: 0.06, metal: "y18" },
+  { id: "m-r18", name: "Rose Gold", group: "Metal", color: "#e8a98e", roughness: 0.06, metal: "r18" },
+  { id: "m-w18", name: "White Gold", group: "Metal", color: "#dcdad3", roughness: 0.06, metal: "w18" },
+  { id: "m-ag", name: "Silver", group: "Metal", color: "#e6e6e6", roughness: 0.06, metal: "ag925" },
+  { id: "m-cu", name: "Copper", group: "Metal", color: "#d4805a", roughness: 0.06, metal: "copper" },
+  { id: "m-blackrh", name: "Black Rhodium", group: "Metal", color: "#3b3b3e", roughness: 0.06, metal: "blackrh" },
 ];
+
+export const INLAY_GROUPS = ["Stones", "Enamel & resin", "Organic", "Metal"] as const;
 
 export const inlayById = (id: string) => INLAYS.find((m) => m.id === id) ?? INLAYS[0];

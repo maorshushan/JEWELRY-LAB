@@ -1,4 +1,4 @@
-import type { Design, FilterInstance, ShapeParams, Stone } from "../types";
+import type { Design, FilterInstance, Kind, ShapeParams, Stone } from "../types";
 import { defaultsOf } from "../geometry/ring";
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
@@ -6,7 +6,8 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 export interface BasePreset {
   id: string;
   name: string;
-  group: "Bands" | "Signets" | "Statement";
+  group: string;
+  kind?: Kind; // missing = ring
   shape: Partial<ShapeParams>;
 }
 
@@ -47,8 +48,35 @@ export const BASE_RINGS: BasePreset[] = [
   { id: "saddle", name: "Saddle", group: "Statement", shape: { width: 8, thickness: 2, topWidth: 16, topThickness: 3, topFocus: 3, concave: 0.5, dome: 0.4, edge: 0.3 } },
 ];
 
+const ROUND_WIRE = { dome: 1, innerComfort: 1, edge: 1 };
+
+export const BASE_BRACELETS: BasePreset[] = [
+  { id: "bangle", name: "Classic bangle", group: "Bangles", kind: "bracelet", shape: { innerDiameter: 62, oval: 1.12, width: 5, topWidth: 5, thickness: 2.4, topThickness: 2.4, dome: 0.7, innerComfort: 0.55, edge: 0.45 } },
+  { id: "bangle-wire", name: "Round wire bangle", group: "Bangles", kind: "bracelet", shape: { innerDiameter: 62, oval: 1.1, width: 3.2, topWidth: 3.2, thickness: 3.2, topThickness: 3.2, ...ROUND_WIRE } },
+  { id: "bangle-flat", name: "Flat bangle", group: "Bangles", kind: "bracelet", shape: { innerDiameter: 62, oval: 1.12, width: 9, topWidth: 9, thickness: 1.8, topThickness: 1.8, dome: 0.2, innerComfort: 0.3, edge: 0.25 } },
+  { id: "bangle-chunky", name: "Chunky bangle", group: "Bangles", kind: "bracelet", shape: { innerDiameter: 64, oval: 1.08, width: 12, topWidth: 12, thickness: 4.5, topThickness: 4.5, dome: 0.9, innerComfort: 0.6, edge: 0.7 } },
+  { id: "bangle-slim", name: "Stacking bangle", group: "Bangles", kind: "bracelet", shape: { innerDiameter: 62, oval: 1.12, width: 2, topWidth: 2, thickness: 1.8, topThickness: 1.8, dome: 0.8, innerComfort: 0.7, edge: 0.7 } },
+  { id: "cuff-wide", name: "Wide cuff", group: "Cuffs", kind: "bracelet", shape: { innerDiameter: 58, oval: 1.18, gap: 30, gapAt: 270, width: 16, topWidth: 22, topFocus: 2, thickness: 2, topThickness: 2.2, dome: 0.35, innerComfort: 0.3, edge: 0.3 } },
+  { id: "cuff-wire", name: "Wire cuff", group: "Cuffs", kind: "bracelet", shape: { innerDiameter: 58, oval: 1.15, gap: 28, gapAt: 270, width: 3.5, topWidth: 3.5, thickness: 3.5, topThickness: 3.5, ...ROUND_WIRE } },
+  { id: "cuff-tapered", name: "Tapered cuff", group: "Cuffs", kind: "bracelet", shape: { innerDiameter: 58, oval: 1.18, gap: 32, gapAt: 270, width: 4, topWidth: 14, topFocus: 1.6, thickness: 2.2, topThickness: 3, dome: 0.6, innerComfort: 0.4, edge: 0.45 } },
+];
+
+const HOOP = { gapAt: 90, post: 0.8, protectInner: false };
+export const BASE_HOOPS: BasePreset[] = [
+  { id: "hoop", name: "Classic hoop", group: "Hoops", kind: "hoops", shape: { innerDiameter: 20, gap: 1.2, width: 2, topWidth: 2, thickness: 2, topThickness: 2, ...ROUND_WIRE, ...HOOP } },
+  { id: "hoop-tube", name: "Tube hoop", group: "Hoops", kind: "hoops", shape: { innerDiameter: 24, gap: 1.4, width: 3.5, topWidth: 3.5, thickness: 3.5, topThickness: 3.5, ...ROUND_WIRE, ...HOOP } },
+  { id: "hoop-flat", name: "Flat hoop", group: "Hoops", kind: "hoops", shape: { innerDiameter: 28, gap: 1.2, width: 4.5, topWidth: 4.5, thickness: 1.4, topThickness: 1.4, dome: 0.3, innerComfort: 0.4, edge: 0.3, ...HOOP } },
+  { id: "hoop-large", name: "Large thin hoop", group: "Hoops", kind: "hoops", shape: { innerDiameter: 45, gap: 1.2, width: 1.6, topWidth: 1.6, thickness: 1.6, topThickness: 1.6, ...ROUND_WIRE, ...HOOP } },
+  { id: "hoop-graduated", name: "Graduated hoop", group: "Hoops", kind: "hoops", shape: { innerDiameter: 22, gap: 1.2, width: 4.4, topWidth: 1.8, thickness: 4.4, topThickness: 1.8, topFocus: 1.3, ...ROUND_WIRE, ...HOOP } },
+  { id: "huggie", name: "Huggie", group: "Huggies", kind: "hoops", shape: { innerDiameter: 9, gap: 1.2, width: 3, topWidth: 3, thickness: 2.4, topThickness: 2.4, dome: 0.95, innerComfort: 0.2, edge: 0.5, ...HOOP } },
+  { id: "huggie-wide", name: "Wide huggie", group: "Huggies", kind: "hoops", shape: { innerDiameter: 10, gap: 1.2, width: 5, topWidth: 5, thickness: 2.2, topThickness: 2.2, dome: 0.6, innerComfort: 0.3, edge: 0.35, ...HOOP } },
+];
+
+export const ALL_BASES = [...BASE_RINGS, ...BASE_BRACELETS, ...BASE_HOOPS];
+export const basesFor = (kind: Kind) => ALL_BASES.filter((b) => (b.kind ?? "ring") === kind);
+
 export function baseShape(id: string, keepDiameter?: number): ShapeParams {
-  const p = BASE_RINGS.find((b) => b.id === id) ?? BASE_RINGS[0];
+  const p = ALL_BASES.find((b) => b.id === id) ?? BASE_RINGS[0];
   const s = { ...BASE, ...p.shape, profile: p.id };
   if (keepDiameter) s.innerDiameter = keepDiameter;
   return s;
@@ -76,10 +104,12 @@ export function makeStone(over: Partial<Stone> = {}): Stone {
   };
 }
 
-export function blankDesign(): Design {
+export function blankDesign(kind: Kind = "ring"): Design {
+  const first = basesFor(kind)[0];
   return {
-    name: "Untitled ring",
-    shape: baseShape("comfort"),
+    kind,
+    name: kind === "ring" ? "Untitled ring" : kind === "bracelet" ? "Untitled bracelet" : "Untitled hoops",
+    shape: baseShape(first.id),
     filters: [],
     stones: [],
     inlays: [],

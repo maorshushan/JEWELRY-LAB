@@ -145,7 +145,7 @@ export const FILTERS: Record<string, FilterDef> = {
         if (Math.abs(x) > 0.75 || Math.abs(y) > 0.75) return 0;
         // local grid spacing (the mesh is much coarser across a wide signet face than around a band)
         const k = i * NV + j;
-        const cell = Math.max(gap(k, ((i + 1) % NU) * NV + j), gap(k, i * NV + ((j + 1) % NV)));
+        const cell = Math.max(gap(k, (i + 1 < NU ? i + 1 : i - 1) * NV + j), gap(k, i * NV + ((j + 1) % NV)));
         const bevel = Math.max(softW, cell * 3);
         const d = sampleSDF(sdf, x + 0.5, 0.5 - y) * size; // mm, + inside
         return depth * smoothstep(-bevel * 0.5, bevel * 0.5, d);
@@ -302,9 +302,19 @@ export const FILTERS: Record<string, FilterDef> = {
       const total = cum[NU] || 1;
       const turns = num(p, "turns"), ph = (num(p, "phase") * Math.PI) / 180;
       const keep = !!p.keepFit;
+      // A fractional twist (say 3.5 turns) would leave the cross-section half a turn off where
+      // the band closes, which shows as a hard step. Ease into the nearest whole number of turns
+      // over the last stretch so the seam always meets. The phase follows the region so it
+      // never jumps at the region's edges either.
+      const whole = Math.round(turns), fix = Math.abs(turns - whole) > 1e-6;
       for (let i = 0; i < NU; i++) {
-        const a = turns * TAU * (cum[i] / total) + ph * (region[i] > 0 ? 1 : 0);
+        const t = cum[i] / total;
+        const tw = ph * region[i];
+        const a = turns * TAU * t + tw;
+        const w = fix ? smoothstep(0.82, 1, t) : 0;
+        const b = whole * TAU * t + tw;
         const ca = Math.cos(a), sa = Math.sin(a);
+        const cb = Math.cos(b), sb = Math.sin(b);
         const th = ctx.theta[i];
         const ct = Math.cos(th), st = Math.sin(th);
         const center = R + ctx.thick[i] / 2;
@@ -313,8 +323,8 @@ export const FILTERS: Record<string, FilterDef> = {
           const rho = pos[q] * ct + pos[q + 1] * st;
           const along = -pos[q] * st + pos[q + 1] * ct;
           const lx = rho - center, lz = pos[q + 2];
-          let nr = center + lx * ca - lz * sa;
-          const nz = lx * sa + lz * ca;
+          let nr = center + (lx * ca - lz * sa) * (1 - w) + (lx * cb - lz * sb) * w;
+          const nz = (lx * sa + lz * ca) * (1 - w) + (lx * sb + lz * cb) * w;
           if (keep) nr = Math.max(nr, R);
           pos[q] = nr * ct - along * st;
           pos[q + 1] = nr * st + along * ct;

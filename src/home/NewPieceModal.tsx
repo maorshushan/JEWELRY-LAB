@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { BASE_RINGS, STARTERS, baseShape, blankDesign } from "../data/presets";
+import { STARTERS, baseShape, basesFor, blankDesign } from "../data/presets";
 import { METALS, metalById } from "../data/materials";
-import { SIZE_TABLE, describeSize, usToDiameter } from "../data/sizes";
+import { KINDS } from "../data/kinds";
 import { JEWELRY_TYPES, QUICK_METALS, metalShort } from "../data/jewelry";
 import { putProject, type Collection, type Project } from "../storage/projects";
 import { uid } from "../data/presets";
 import { UI } from "../ui/icons";
-import type { Design } from "../types";
+import type { Design, Kind } from "../types";
 
 type Start = { kind: "base"; id: string } | { kind: "starter"; id: string };
 
@@ -40,10 +40,27 @@ export function NewPieceModal({
   onClose(): void;
   onCreated(p: Project): void;
 }) {
-  const [type, setType] = useState<string>("ring");
-  const [start, setStart] = useState<Start>(preset ?? { kind: "base", id: recall("base", "comfort") });
+  const [type, setTypeRaw] = useState<Kind>(() => (preset ? "ring" : (recall("kind", "ring") as Kind)) in KINDS ? (preset ? "ring" : (recall("kind", "ring") as Kind)) : "ring");
+  const firstBase = (k: Kind) => {
+    const saved = recall("base." + k, recall(k === "ring" ? "base" : "-", ""));
+    return basesFor(k).some((b) => b.id === saved) ? saved : basesFor(k)[0].id;
+  };
+  const [start, setStart] = useState<Start>(preset ?? { kind: "base", id: firstBase(type) });
   const [startTab, setStartTab] = useState<"base" | "starter">(preset?.kind ?? "base");
-  const [us, setUs] = useState<number>(+recall("us", "7"));
+  const info = KINDS[type];
+  const savedSize = (k: Kind) => {
+    const v = Number(recall("size." + k, ""));
+    if (v) return v;
+    if (k === "ring") return KINDS.ring.sizes.reduce((a, b) => (Math.abs(b.value - (11.63 + 0.8128 * +recall("us", "7"))) < Math.abs(a.value - (11.63 + 0.8128 * +recall("us", "7"))) ? b : a)).value;
+    return KINDS[k].defaultDiameter;
+  };
+  const [diameter, setDiameter] = useState<number>(() => savedSize(type));
+  const setType = (k: Kind) => {
+    setTypeRaw(k);
+    setStart({ kind: "base", id: firstBase(k) });
+    setStartTab("base");
+    setDiameter(savedSize(k));
+  };
   const [metal, setMetal] = useState<string>(recall("metal", "y18"));
   const [name, setName] = useState<string>("");
   const [coll, setColl] = useState<string>(collectionId ?? "");
@@ -55,12 +72,9 @@ export function NewPieceModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const startName =
-    start.kind === "base" ? BASE_RINGS.find((b) => b.id === start.id)?.name ?? "Ring" : STARTERS.find((s) => s.id === start.id)?.name ?? "Ring";
-  const placeholder = start.kind === "starter" ? startName : "Untitled ring";
-  const diameter = usToDiameter(us);
-  const size = describeSize(diameter);
-  const groups = useMemo(() => ["Bands", "Signets", "Statement"].map((g) => ({ g, items: BASE_RINGS.filter((b) => b.group === g) })), []);
+  const startName = start.kind === "starter" ? STARTERS.find((s) => s.id === start.id)?.name ?? info.name : "";
+  const placeholder = start.kind === "starter" ? startName : info.untitled;
+  const groups = useMemo(() => info.groups.map((g) => ({ g, items: basesFor(type).filter((b) => b.group === g) })), [info, type]);
 
   const create = async () => {
     setBusy(true);
@@ -69,12 +83,14 @@ export function NewPieceModal({
       design = (STARTERS.find((s) => s.id === start.id) ?? STARTERS[0]).make();
       design.shape.innerDiameter = diameter;
     } else {
-      design = { ...blankDesign(), shape: baseShape(start.id, diameter) };
-      remember("base", start.id);
+      design = { ...blankDesign(type), shape: baseShape(start.id, diameter) };
+      remember("base." + type, start.id);
     }
+    design.kind = type;
     design.metal = { ...design.metal, id: metal, customColor: null };
     design.name = name.trim() || placeholder;
-    remember("us", String(us));
+    remember("kind", type);
+    remember("size." + type, String(diameter));
     remember("metal", metal);
     const now = Date.now();
     const p: Project = { id: uid(), name: design.name, collectionId: coll || null, design, thumbnail: null, createdAt: now, updatedAt: now };
@@ -94,7 +110,7 @@ export function NewPieceModal({
             <h3 className="jl-label">Type of jewelry</h3>
             <div className="np-types">
               {JEWELRY_TYPES.map((t) => (
-                <button key={t.id} className="jl-tile np-type" aria-pressed={type === t.id} disabled={!t.available} onClick={() => setType(t.id)}>
+                <button key={t.id} className="jl-tile np-type" aria-pressed={type === t.id} disabled={!t.available} onClick={() => setType(t.id as Kind)}>
                   <span className="np-type__icon">{t.icon()}</span>
                   <span className="jl-tile__title">{t.name}</span>
                   <span className="jl-tile__note">{t.note}</span>
@@ -107,12 +123,12 @@ export function NewPieceModal({
           <section className="np-section">
             <div className="np-row">
               <h3 className="jl-label">Start from</h3>
-              <div className="jl-seg" role="group" aria-label="Start from">
+              {type === "ring" && <div className="jl-seg" role="group" aria-label="Start from">
                 <button aria-pressed={startTab === "base"} onClick={() => setStartTab("base")}>Base shape</button>
                 <button aria-pressed={startTab === "starter"} onClick={() => setStartTab("starter")}>Starter design</button>
-              </div>
+              </div>}
             </div>
-            {startTab === "base" ? (
+            {startTab === "base" || type !== "ring" ? (
               <div className="np-bases">
                 {groups.map(({ g, items }) => (
                   <div key={g} className="np-group">
@@ -141,15 +157,18 @@ export function NewPieceModal({
 
           <section className="np-section np-two">
             <label className="jl-field">
-              <span className="jl-label">Ring size</span>
-              <select className="jl-select" id="np-size" value={us} onChange={(e) => setUs(+e.target.value)}>
-                {SIZE_TABLE.map((r) => (
-                  <option key={r.us} value={r.us}>
-                    US {r.us} · EU {r.eu}{r.uk ? ` · UK ${r.uk}` : ""} · {r.diameter.toFixed(1)} mm
-                  </option>
+              <span className="jl-label">{type === "ring" ? "Ring size" : type === "bracelet" ? "Bracelet size" : "Hoop size"}</span>
+              <select className="jl-select" id="np-size" value={diameter} onChange={(e) => setDiameter(+e.target.value)}>
+                {info.sizes.some((o) => o.value === diameter) ? null : <option value={diameter}>{info.short(diameter)}</option>}
+                {info.sizes.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
               </select>
-              <span className="np-hint">Not sure? Measure your finger later in the Size tab.</span>
+              <span className="np-hint">{type === "ring"
+                ? "Not sure? Measure your finger later in the Size tab."
+                : type === "bracelet"
+                  ? "Inside measurement. A bangle has to slip over your hand: see the guide in the Size tab."
+                  : "Inside diameter of one hoop. You can set any size in the editor."}</span>
             </label>
             <div className="jl-field">
               <span className="jl-label">Metal</span>
@@ -186,7 +205,7 @@ export function NewPieceModal({
         </div>
         <div className="jl-modal__foot">
           <span className="jl-readout np-summary">
-            Ring · US {size.us} · {metalShort(metalById(metal).name)}
+            {info.name} · {info.short(diameter)} · {metalShort(metalById(metal).name)}
           </span>
           <div className="np-actions">
             <button className="jl-btn jl-btn--ghost" onClick={onClose}>Cancel</button>

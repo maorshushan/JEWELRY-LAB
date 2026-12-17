@@ -18,9 +18,12 @@ export type Resolution = keyof typeof RESOLUTIONS;
  * which keeps stamps and other fine detail from looking stretched or stair-stepped.
  */
 export function gridSize(s: ShapeParams, res: Resolution): [number, number] {
-  const [NU, NV] = RESOLUTIONS[res];
+  const [NU0, NV] = RESOLUTIONS[res];
   const T = Math.max(s.thickness, s.topThickness), W = Math.max(s.width, s.topWidth);
-  const around = (Math.PI * 2 * (s.innerDiameter / 2 + T)) / NU;
+  // bracelets are ~3x the circumference of a ring: add columns so detail stays as fine (up to 2.2x)
+  const circ = Math.PI * (s.innerDiameter * (1 + Math.max(0, (s.oval ?? 1) - 1) * 0.5) + 2 * T);
+  const NU = Math.round((NU0 * Math.min(2.2, Math.max(1, circ / 66))) / 4) * 4;
+  const around = circ / NU;
   const perimeter = 2 * (W + T) * 0.92;
   const wanted = perimeter / (around * 1.5);
   const nv = Math.min(NV * 2, Math.max(NV, Math.ceil(wanted / 4) * 4));
@@ -74,21 +77,31 @@ export function resampledProfile(s: ShapeParams, NV: number) {
 export interface RingBuild {
   NU: number;
   NV: number;
+  /** Open pieces (cuffs, hoops) don't wrap around: columns run from theta0 over `span` radians. */
+  open: boolean;
+  theta0: number;
+  span: number;
+  /** Per column, 1 on the full section, falling towards 0 in the rounded ends of an open piece. */
+  taper: Float32Array;
+  /** Extra closed metal parts that belong to the band (the ear post of a hoop). */
+  extras: { positions: Float32Array; normals: Float32Array; index: Uint32Array }[];
   positions: Float32Array;
   normals: Float32Array;
   index: Uint32Array;
-  inlayMeshes: { inlay: Inlay; positions: Float32Array; normals: Float32Array; index: Uint32Array }[];
+  /** uvs are in mm: u along the band, v across it. `length` is the u extent; `closed` means u wraps. */
+  inlayMeshes: { inlay: Inlay; positions: Float32Array; normals: Float32Array; uvs: Float32Array; index: Uint32Array; length: number; closed: boolean }[];
   ctx: RingCtx;
 }
 
 const indexCache = new Map<string, Uint32Array>();
-function gridIndex(NU: number, NV: number) {
-  const key = NU + "x" + NV;
+function gridIndex(NU: number, NV: number, open = false) {
+  const key = NU + "x" + NV + (open ? "o" : "");
   let idx = indexCache.get(key);
   if (idx) return idx;
-  idx = new Uint32Array(NU * NV * 6);
+  const cols = open ? NU - 1 : NU;
+  idx = new Uint32Array(cols * NV * 6 + (open ? (NV - 2) * 6 : 0));
   let o = 0;
-  for (let i = 0; i < NU; i++) {
+  for (let i = 0; i < cols; i++) {
     const i1 = (i + 1) % NU;
     for (let j = 0; j < NV; j++) {
       const j1 = (j + 1) % NV;
@@ -97,14 +110,25 @@ function gridIndex(NU: number, NV: number) {
       idx[o++] = a; idx[o++] = c; idx[o++] = d;
     }
   }
+  if (open) {
+    // close both ends with a fan over the (tiny) end cross-section, wound to match the sides
+    const s0 = 0, e0 = (NU - 1) * NV;
+    for (let j = 1; j < NV - 1; j++) {
+      idx[o++] = s0; idx[o++] = s0 + j; idx[o++] = s0 + j + 1;
+      idx[o++] = e0; idx[o++] = e0 + j + 1; idx[o++] = e0 + j;
+    }
+  }
   indexCache.set(key, idx);
   return idx;
 }
 
 /** Periodic central-difference normals on the (theta, phi) grid. */
-export function gridNormals(NU: number, NV: number, p: Float32Array, out: Float32Array) {
+export function gridNormals(NU: number, NV: number, p: Float32Array, out: Float32Array, open = false) {
   for (let i = 0; i < NU; i++) {
-    const ip = ((i + 1) % NU) * NV, im = ((i - 1 + NU) % NU) * NV, ic = i * NV;
+    let ip = ((i + 1) % NU) * NV, im = ((i - 1 + NU) % NU) * NV;
+    const ic = i * NV;
+    if (open && i === 0) im = ic; // one-sided differences at the ends of an open piece
+    if (open && i === NU - 1) ip = ic;
     for (let j = 0; j < NV; j++) {
       const jp = (j + 1) % NV, jm = (j - 1 + NV) % NV;
       const a = (ip + j) * 3, b = (im + j) * 3, c = (ic + jp) * 3, d = (ic + jm) * 3;
@@ -133,6 +157,14 @@ export function buildRing(design: Design, res: Resolution, time = 0): RingBuild 
   const s = design.shape;
   const R = s.innerDiameter / 2;
   const [NU, NV] = gridSize(s, res);
+  const oval = Math.max(1, s.oval ?? 1);
+  const Tb = Math.max(s.thickness, 0.3);
+  const gapRad = Math.min(Math.PI, Math.max(0, (s.gap ?? 0) / (R + Tb / 2)));
+  const open = gapRad > 1e-4;
+  const gapAt = ((s.gapAt ?? 270) * Math.PI) / 180;
+  const theta0 = open ? gapAt + gapRad / 2 : 0;
+  const span = open ? Math.PI * 2 - gapRad : Math.PI * 2;
+  const taper = new Float32Array(NU).fill(1);
   const n = NU * NV;
   const base = new Float32Array(n * 3);
   const theta = new Float32Array(NU), phi = new Float32Array(NV);
@@ -140,19 +172,32 @@ export function buildRing(design: Design, res: Resolution, time = 0): RingBuild 
   const prof = resampledProfile(s, NV);
   for (let j = 0; j < NV; j++) phi[j] = (j / NV) * Math.PI * 2;
   for (let i = 0; i < NU; i++) {
-    const th = (i / NU) * Math.PI * 2;
+    const th = open ? theta0 + (i / (NU - 1)) * span : (i / NU) * Math.PI * 2;
     theta[i] = th;
-    const { T, W } = thicknessAt(s, th);
-    thick[i] = T;
-    wid[i] = W;
+    const tw = thicknessAt(s, th);
+    let T = tw.T, W = tw.W;
     const c = Math.cos(th), sn = Math.sin(th);
+    // oval pieces (bangles): an ellipse, `oval` times wider than tall; innerDiameter is the short side
+    const Ri = oval === 1 ? R : (oval * R * R) / Math.hypot(R * c, oval * R * sn);
+    let mid = 0.5, f = 1;
+    if (open) {
+      // round off the ends: the section shrinks like a dome over half its own size
+      const arc = (Math.min(i, NU - 1 - i) / (NU - 1)) * span * (Ri + T / 2);
+      const L = Math.max(W, T) * 0.5;
+      if (arc < L) f = Math.max(0.04, Math.sqrt(1 - (1 - arc / L) ** 2));
+      taper[i] = f;
+    }
     for (let j = 0; j < NV; j++) {
-      const rho = R + prof[j * 2] * T;
+      const rho = Ri + T * (mid + (prof[j * 2] - mid) * f);
       const k = (i * NV + j) * 3;
       base[k] = rho * c;
       base[k + 1] = rho * sn;
-      base[k + 2] = prof[j * 2 + 1] * W * 0.5;
+      base[k + 2] = prof[j * 2 + 1] * W * 0.5 * f;
     }
+    T *= f;
+    W *= f;
+    thick[i] = T;
+    wid[i] = W;
   }
   // Signet face: shave the top flat
   if (s.flatTop > 0) {
@@ -160,7 +205,7 @@ export function buildRing(design: Design, res: Resolution, time = 0): RingBuild 
     for (let q = 0; q < n; q++) if (base[q * 3 + 1] > yc) base[q * 3 + 1] = yc;
   }
   const baseN = new Float32Array(n * 3);
-  gridNormals(NU, NV, base, baseN);
+  gridNormals(NU, NV, base, baseN, open);
   const mask = new Float32Array(n);
   for (let i = 0; i < NU; i++) {
     const c = Math.cos(theta[i]), sn = Math.sin(theta[i]);
@@ -177,7 +222,7 @@ export function buildRing(design: Design, res: Resolution, time = 0): RingBuild 
     NU, NV, R, theta, phi, thick, wid, prof, base, baseN, mask, pos, time, shape: s,
     normals() {
       if (normalsDirty) {
-        gridNormals(NU, NV, pos, curN);
+        gridNormals(NU, NV, pos, curN, open);
         normalsDirty = false;
       }
       return curN;
@@ -217,7 +262,7 @@ export function buildRing(design: Design, res: Resolution, time = 0): RingBuild 
     });
     const is: number[] = [];
     for (let i = 0; i < NU; i++) if (arcW[i] > 0.5) is.push(i);
-    const full = is.length === NU;
+    const full = is.length === NU && !open;
     if (js.length >= 2 && is.length >= 2) {
       // order the arc so it is contiguous
       if (!full) {
@@ -228,8 +273,12 @@ export function buildRing(design: Design, res: Resolution, time = 0): RingBuild 
         }
         is.push(...is.splice(0, start));
       }
+      // a closed loop repeats its first column at the end so the texture coordinates can run on
+      // past the seam instead of jumping back to 0 inside one triangle
+      if (full) is.push(is[0]);
       const nI = is.length, nJ = js.length;
       const ip = new Float32Array(nI * nJ * 3);
+      const uv = new Float32Array(nI * nJ * 2);
       const inset = Math.min(0.03, inlay.depth * 0.1);
       for (let a = 0; a < nI; a++)
         for (let b = 0; b < nJ; b++) {
@@ -239,11 +288,24 @@ export function buildRing(design: Design, res: Resolution, time = 0): RingBuild 
           ip[o + 1] = pos[k + 1] - N[k + 1] * inset;
           ip[o + 2] = pos[k + 2] - N[k + 2] * inset;
         }
-      const segs = full ? nI : nI - 1;
+      // u: arc length along the middle row; v: distance across, centred on the middle row
+      const mid = nJ >> 1;
+      const dist = (o1: number, o2: number) => Math.hypot(ip[o1] - ip[o2], ip[o1 + 1] - ip[o2 + 1], ip[o1 + 2] - ip[o2 + 2]);
+      let along = 0;
+      for (let a = 0; a < nI; a++) {
+        if (a > 0) along += dist((a * nJ + mid) * 3, ((a - 1) * nJ + mid) * 3);
+        const vs = new Float32Array(nJ);
+        for (let b = 1; b < nJ; b++) vs[b] = vs[b - 1] + dist((a * nJ + b) * 3, (a * nJ + b - 1) * 3);
+        for (let b = 0; b < nJ; b++) {
+          uv[(a * nJ + b) * 2] = along;
+          uv[(a * nJ + b) * 2 + 1] = vs[b] - vs[mid];
+        }
+      }
+      const segs = nI - 1;
       const idx = new Uint32Array(segs * (nJ - 1) * 6);
       let o = 0;
       for (let a = 0; a < segs; a++) {
-        const a1 = (a + 1) % nI;
+        const a1 = a + 1;
         for (let b = 0; b < nJ - 1; b++) {
           const p0 = a * nJ + b, p1 = a1 * nJ + b, p2 = a1 * nJ + b + 1, p3 = a * nJ + b + 1;
           idx[o++] = p0; idx[o++] = p1; idx[o++] = p2;
@@ -254,7 +316,13 @@ export function buildRing(design: Design, res: Resolution, time = 0): RingBuild 
       g.setAttribute("position", new THREE.BufferAttribute(ip, 3));
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.computeVertexNormals();
-      inlayMeshes.push({ inlay, positions: ip, normals: g.attributes.normal.array as Float32Array, index: idx });
+      const nr = g.attributes.normal.array as Float32Array;
+      if (full) {
+        // the duplicated seam column gets the averaged normal, so the shading has no crease
+        const e = (nI - 1) * nJ * 3;
+        for (let b = 0; b < nJ * 3; b++) nr[e + b] = nr[b] = (nr[b] + nr[e + b]) / 2;
+      }
+      inlayMeshes.push({ inlay, positions: ip, normals: nr, uvs: uv, index: idx, length: along, closed: full });
       g.dispose();
     }
     // recess the metal
@@ -276,7 +344,65 @@ export function buildRing(design: Design, res: Resolution, time = 0): RingBuild 
   }
 
   const normals = ctx.normals().slice();
-  return { NU, NV, positions: pos, normals, index: gridIndex(NU, NV), inlayMeshes, ctx };
+  const extras: RingBuild["extras"] = [];
+  if (open && (s.post ?? 0) > 0) {
+    // ear post: a thin wire along the hoop's centre line, bridging the gap into both rounded ends
+    const r = (s.post ?? 0.8) / 2;
+    const end = thicknessAt(s, gapAt);
+    const Rm = R + end.T / 2;
+    const reach = (gapRad / 2) + (Math.max(end.W, end.T) * 0.45) / Rm;
+    extras.push(tube((t) => {
+      const a = gapAt - reach + t * reach * 2;
+      return new THREE.Vector3(Math.cos(a) * Rm, Math.sin(a) * Rm, 0);
+    }, r, 48, 14));
+  }
+  return { NU, NV, open, theta0, span, taper, extras, positions: pos, normals, index: gridIndex(NU, NV, open), inlayMeshes, ctx };
+}
+
+/** A closed tube (with flat end caps) along path(t), t in 0..1. */
+function tube(path: (t: number) => THREE.Vector3, r: number, segs: number, sides: number) {
+  const rings = segs + 1;
+  const n = rings * sides + 2;
+  const pos = new Float32Array(n * 3);
+  const up = new THREE.Vector3(0, 0, 1);
+  for (let a = 0; a < rings; a++) {
+    const t = a / segs;
+    const p = path(t);
+    const tan = path(Math.min(1, t + 1e-3)).sub(path(Math.max(0, t - 1e-3))).normalize();
+    const nx = new THREE.Vector3().crossVectors(tan, up).normalize();
+    const ny = new THREE.Vector3().crossVectors(nx, tan).normalize();
+    for (let b = 0; b < sides; b++) {
+      const ang = (b / sides) * Math.PI * 2;
+      const q = (a * sides + b) * 3;
+      pos[q] = p.x + (nx.x * Math.cos(ang) + ny.x * Math.sin(ang)) * r;
+      pos[q + 1] = p.y + (nx.y * Math.cos(ang) + ny.y * Math.sin(ang)) * r;
+      pos[q + 2] = p.z + (nx.z * Math.cos(ang) + ny.z * Math.sin(ang)) * r;
+    }
+  }
+  const c0 = rings * sides, c1 = c0 + 1;
+  const p0 = path(0), p1 = path(1);
+  pos.set([p0.x, p0.y, p0.z], c0 * 3);
+  pos.set([p1.x, p1.y, p1.z], c1 * 3);
+  const idx: number[] = [];
+  for (let a = 0; a < segs; a++)
+    for (let b = 0; b < sides; b++) {
+      const b1 = (b + 1) % sides;
+      const i0 = a * sides + b, i1 = a * sides + b1, i2 = (a + 1) * sides + b1, i3 = (a + 1) * sides + b;
+      idx.push(i0, i2, i1, i0, i3, i2);
+    }
+  for (let b = 0; b < sides; b++) {
+    const b1 = (b + 1) % sides;
+    idx.push(c0, b, b1);
+    idx.push(c1, segs * sides + b1, segs * sides + b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  // smooth normals on the sides; the caps are hidden inside the hoop's ends
+  g.computeVertexNormals();
+  const out = { positions: pos, normals: g.attributes.normal.array as Float32Array, index: new Uint32Array(idx) };
+  g.dispose();
+  return out;
 }
 
 export function defaultsOf(type: string) {
@@ -290,14 +416,31 @@ export function defaultsOf(type: string) {
   return out;
 }
 
+/** Fractional grid column for u (the angle around, as a fraction of a turn). Clamped to the metal on open pieces. */
+export function uToCol(b: RingBuild, u: number) {
+  const uu = ((u % 1) + 1) % 1;
+  if (!b.open) return uu * b.NU;
+  const TAU = Math.PI * 2;
+  const a = (((uu * TAU - b.theta0) % TAU) + TAU) % TAU;
+  if (a > b.span) return a - b.span < (TAU - b.span) / 2 ? b.NU - 1.001 : 0; // in the gap: nearest end
+  return Math.min(b.NU - 1.001, (a / b.span) * (b.NU - 1));
+}
+
+/** u (fraction of a turn) of grid column i. */
+export function colToU(b: RingBuild, i: number) {
+  if (!b.open) return i / b.NU;
+  const u = (b.theta0 + (i / (b.NU - 1)) * b.span) / (Math.PI * 2);
+  return ((u % 1) + 1) % 1;
+}
+
 /** Sample position/normal on the deformed grid at (u, v); v in -0.5..0.5 maps to phi. */
 export function sampleSurface(b: RingBuild, u: number, v: number) {
   const { NU, NV, positions: p, normals: nn } = b;
-  const fu = (((u % 1) + 1) % 1) * NU;
+  const fu = uToCol(b, u);
   const fv = (((v % 1) + 1) % 1) * NV;
   const i0 = Math.floor(fu), j0 = Math.floor(fv);
   const tu = fu - i0, tv = fv - j0;
-  const i1 = (i0 + 1) % NU, j1 = (j0 + 1) % NV;
+  const i1 = b.open ? Math.min(i0 + 1, NU - 1) : (i0 + 1) % NU, j1 = (j0 + 1) % NV;
   const ks = [(i0 * NV + j0) * 3, (i1 * NV + j0) * 3, (i0 * NV + j1) * 3, (i1 * NV + j1) * 3];
   const ws = [(1 - tu) * (1 - tv), tu * (1 - tv), (1 - tu) * tv, tu * tv];
   const pos = new THREE.Vector3(), nrm = new THREE.Vector3();
@@ -318,7 +461,7 @@ export function faceToUV(b: RingBuild, faceIndex: number) {
   const i = Math.floor(cell / b.NV), j = cell % b.NV;
   let v = (j + 0.5) / b.NV;
   if (v > 0.5) v -= 1;
-  return { u: (i + 0.5) / b.NU, v };
+  return { u: colToU(b, Math.min(b.NU - 1, i + 0.5)), v };
 }
 
 const _tri = new THREE.Triangle();
@@ -328,15 +471,15 @@ const wrapNear = (x: number, ref: number) => x - Math.round(x - ref);
 
 /** Exact (u, v) of a hit point inside a grid triangle (barycentric, not snapped to cells). */
 export function hitToUV(b: RingBuild, faceIndex: number, point: THREE.Vector3) {
-  const { NU, NV, positions: p, index } = b;
-  if (faceIndex * 3 + 2 >= NU * NV * 6) return faceToUV(b, faceIndex);
+  const { NV, positions: p, index } = b;
+  if (faceIndex * 3 + 2 >= index.length) return faceToUV(b, faceIndex);
   const ks = [index[faceIndex * 3], index[faceIndex * 3 + 1], index[faceIndex * 3 + 2]];
   const vs = [_va, _vb, _vc];
   const us: number[] = [], ws: number[] = [];
   for (let q = 0; q < 3; q++) {
     const k = ks[q];
     vs[q].set(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]);
-    const u = Math.floor(k / NV) / NU, v = (k % NV) / NV;
+    const u = colToU(b, Math.floor(k / NV)), v = (k % NV) / NV;
     us.push(q ? wrapNear(u, us[0]) : u);
     ws.push(q ? wrapNear(v, ws[0]) : v);
   }
@@ -359,7 +502,7 @@ export function nearestUVToRay(b: RingBuild, ray: THREE.Ray, near: { u: number; 
   const pt = new THREE.Vector3();
   let best = Infinity, bi = 0, bj = 0;
   for (let i = 0; i < NU; i++) {
-    let du = Math.abs(i / NU - near.u);
+    let du = Math.abs(colToU(b, i) - near.u);
     du = Math.min(du, 1 - du);
     for (let j = 0; j < NV; j++) {
       const k = (i * NV + j) * 3;
@@ -374,7 +517,7 @@ export function nearestUVToRay(b: RingBuild, ray: THREE.Ray, near: { u: number; 
   }
   let v = bj / NV;
   if (v > 0.5) v -= 1;
-  return { u: bi / NU, v };
+  return { u: colToU(b, bi), v };
 }
 
 /** Signed volume of a closed indexed mesh, mm³. */
@@ -400,6 +543,7 @@ export function minWall(b: RingBuild) {
   let min = Infinity;
   const rho = new Float32Array(NV);
   for (let i = 0; i < NU; i += 2) {
+    if (b.taper[i] < 0.995) continue; // the rounded ends of an open piece thin out on purpose
     let lo = Infinity, hi = -Infinity, zMin = Infinity, zMax = -Infinity;
     for (let j = 0; j < NV; j++) {
       const k = (i * NV + j) * 3;

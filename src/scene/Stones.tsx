@@ -134,3 +134,40 @@ export function Stones() {
     </group>
   );
 }
+
+/** See-through stones a tool would add, so the row or scatter can be tuned before it's placed. */
+export function PreviewStones() {
+  const stones = useRuntime((s) => s.previewStones);
+  const build = useRuntime((s) => s.build);
+  const material = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: "#f3d27a", emissive: "#c99a2e", emissiveIntensity: 0.8, transparent: true, opacity: 0.7, depthWrite: false, roughness: 0.3, toneMapped: false }),
+    [],
+  );
+  useEffect(() => () => material.dispose(), [material]);
+  if (!stones?.length || !build) return null;
+  return (
+    <group>
+      {stones.map((s, k) => (
+        <PreviewStone key={k} stone={s} build={build} material={material} />
+      ))}
+    </group>
+  );
+}
+
+function PreviewStone({ stone, build, material }: { stone: Stone; build: RingBuild; material: THREE.Material }) {
+  const cut = getCut(stone.cut);
+  const matrix = useMemo(() => stoneMatrix(build, stone, false), [build, stone]);
+  const ref = useRef<THREE.Group>(null);
+  useEffect(() => {
+    const g = ref.current;
+    if (!g) return;
+    g.matrixAutoUpdate = false;
+    g.matrix.copy(matrix);
+    g.updateMatrixWorld(true);
+  }, [matrix]);
+  return (
+    <group ref={ref}>
+      <mesh geometry={cut.geometry} material={material} position={[0, Math.max(girdleHeight(stone, cut), 0.05), 0]} scale={stone.size} renderOrder={5} />
+    </group>
+  );
+}

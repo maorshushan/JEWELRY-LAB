@@ -8,7 +8,7 @@ import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from "three-
 import { isMobileDevice, useStore } from "../store";
 import { ENVS, useRuntime } from "../runtime";
 import { RingModel } from "./RingModel";
-import { Stones } from "./Stones";
+import { PreviewStones, Stones } from "./Stones";
 import { Interaction } from "./Interaction";
 import { loadHDR } from "./hdr";
 import { sweepGeometry, sweepRotation } from "./sweep";
@@ -58,8 +58,18 @@ function Floor() {
   useEffect(() => () => sweep.dispose(), [sweep]);
   const sweepRef = useRef<THREE.Mesh>(null);
   // keep the curved back wall behind the piece as the camera orbits, so there's never a horizon
-  useFrame(({ camera }) => {
+  useFrame(({ camera, controls }) => {
     if (sweepRef.current) sweepRef.current.rotation.y = sweepRotation(camera.position);
+    // the floor must never come between the camera and the piece: keep both the orbit target
+    // and the camera above it (the polar limit stops orbiting under, this also catches panning)
+    const ctl = controls as unknown as { target?: THREE.Vector3; update?: () => void } | null;
+    const minY = y + 1.5;
+    if (ctl?.target && ctl.target.y < minY) {
+      const d = minY - ctl.target.y;
+      ctl.target.y += d;
+      camera.position.y += d;
+    }
+    if (camera.position.y < minY) camera.position.y = minY;
   });
   return (
     <group position={[0, y, 0]}>
@@ -152,9 +162,10 @@ export function Viewer() {
         <Suspense fallback={null}>
           <RingModel />
           <Stones />
+          <PreviewStones />
         </Suspense>
         <Floor />
-        <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={14} maxDistance={160} autoRotate={autoRotate} autoRotateSpeed={1.2} target={[0, 0, 0]} />
+        <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={14} maxDistance={160} maxPolarAngle={Math.PI / 2 - 0.03} autoRotate={autoRotate} autoRotateSpeed={1.2} target={[0, 0, 0]} />
         <Interaction container={wrapRef} />
         {!low && <Effects />}
       </Canvas>

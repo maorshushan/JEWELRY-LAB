@@ -3,11 +3,12 @@ import { STLExporter } from "three/examples/jsm/exporters/STLExporter.js";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { strToU8, zipSync } from "fflate";
-import type { Design } from "../types";
+import type { Design, Inlay } from "../types";
 import { buildRing, meshVolume, minWall, type RingBuild, type Resolution } from "../geometry/ring";
 import { buildSetting, girdleHeight } from "../geometry/settings";
 import { caratWeight, getCut } from "../gems/cuts";
-import { gemById, inlayById, metalById, METALS } from "../data/materials";
+import { gemById, metalById, METALS } from "../data/materials";
+import { inlayGeometry, inlayMaterialParams } from "../scene/inlayMaterial";
 import { stoneMatrix } from "../scene/Stones";
 import { useRuntime } from "../runtime";
 import { useStore } from "../store";
@@ -18,7 +19,7 @@ export interface ExportParts {
   settings: THREE.BufferGeometry[]; // already in ring space (mm)
   settingMetals: (string | null)[]; // per setting: its own metal id, or null for the band's metal
   stones: { geometry: THREE.BufferGeometry; gem: string; color?: string }[];
-  inlays: { geometry: THREE.BufferGeometry; material: string; color?: string }[];
+  inlays: { geometry: THREE.BufferGeometry; material: string; color?: string; inlay: Inlay }[];
 }
 
 export function buildParts(design: Design, res: Resolution = "export"): ExportParts {
@@ -46,13 +47,7 @@ export function buildParts(design: Design, res: Resolution = "export"): ExportPa
       stones.push({ geometry: g, gem: s.gem, color: s.color });
     }
   }
-  const inlays = build.inlayMeshes.map((im) => {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(im.positions, 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(im.normals, 3));
-    g.setIndex(new THREE.BufferAttribute(im.index, 1));
-    return { geometry: g, material: im.inlay.material, color: im.inlay.color };
-  });
+  const inlays = build.inlayMeshes.map((im) => ({ geometry: inlayGeometry(im), material: im.inlay.material, color: im.inlay.color, inlay: im.inlay }));
   return { build, ring, settings, settingMetals, stones, inlays };
 }
 
@@ -166,8 +161,7 @@ export async function exportGLB(design: Design) {
     group.add(m);
   });
   parts.inlays.forEach((p, i) => {
-    const pr = inlayById(p.material);
-    const m = new THREE.Mesh(p.geometry, new THREE.MeshPhysicalMaterial({ color: p.color ?? pr.color, roughness: pr.roughness, clearcoat: pr.clearcoat ?? 0 }));
+    const m = new THREE.Mesh(p.geometry, new THREE.MeshPhysicalMaterial(inlayMaterialParams(p.inlay, design.metal)));
     m.name = "inlay_" + i;
     group.add(m);
   });

@@ -5,7 +5,8 @@ import * as THREE from "three";
 import { PhysicalCamera, WebGLPathTracer } from "three-gpu-pathtracer";
 import type { Design } from "../types";
 import { buildParts } from "../export/exporters";
-import { FINISHES, gemById, inlayById, metalById } from "../data/materials";
+import { FINISHES, gemById, metalById } from "../data/materials";
+import { inlayMaterialParams } from "../scene/inlayMaterial";
 import { ENVS } from "../runtime";
 import { loadHDR } from "../scene/hdr";
 import { sweepGeometry, sweepRotation } from "../scene/sweep";
@@ -104,13 +105,7 @@ export async function buildRenderScene(design: Design, envId: string, background
   });
   parts.stones.forEach((s, i) => add(s.geometry, gemMaterial(s.gem, s.color), "stone_" + i));
   parts.inlays.forEach((p, i) => {
-    const pr = inlayById(p.material);
-    const color = new THREE.Color(p.color ?? pr.color);
-    add(p.geometry, new THREE.MeshPhysicalMaterial({
-      color, roughness: pr.roughness, metalness: 0, clearcoat: pr.clearcoat ?? 0, clearcoatRoughness: 0.05,
-      iridescence: pr.iridescence ?? 0, iridescenceIOR: 1.6, iridescenceThicknessRange: [200, 900],
-      emissive: pr.emissive ? color : new THREE.Color(0), emissiveIntensity: pr.emissive ?? 0,
-    }), "inlay_" + i);
+    add(p.geometry, new THREE.MeshPhysicalMaterial(inlayMaterialParams(p.inlay, design.metal)), "inlay_" + i);
   });
 
   const bounds = new THREE.Box3().setFromObject(scene);

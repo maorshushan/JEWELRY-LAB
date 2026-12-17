@@ -22,7 +22,13 @@ export interface ShapeParams {
   plateau: number; // 0..1, makes the widened top keep its width (square signet faces)
   flatTop: number; // mm shaved flat off the top (signet face). 0 = off
   protectInner: boolean; // filters leave the finger side untouched
+  oval?: number; // 1 = round; >1 = an ellipse this many times wider than tall (bangles)
+  gap?: number; // mm opening along the centre line; 0 = closed (cuffs, hoops)
+  gapAt?: number; // degrees where the opening is centred (270 = bottom, 90 = top)
+  post?: number; // mm diameter of an ear post bridging the gap (hoop earrings); 0 = none
 }
+
+export type Kind = "ring" | "bracelet" | "hoops";
 
 export type CutId =
   | "round" | "oval" | "cushion" | "princess" | "emerald" | "pear" | "marquise" | "trillion" | "baguette"
@@ -50,6 +56,8 @@ export interface Inlay {
   id: string;
   material: string;
   color?: string;
+  /** surface finish of a metal inlay (defaults to the opposite of the band: satin on polished, polished otherwise) */
+  finish?: "polished" | "satin" | "brushed" | "matte";
   center: number; // -0.5..0.5 across the outer face
   width: number; // 0..1 fraction of the outer face
   depth: number; // mm
@@ -64,6 +72,7 @@ export interface MetalChoice {
 }
 
 export interface Design {
+  kind?: Kind; // missing = "ring" (older files)
   name: string;
   shape: ShapeParams;
   filters: FilterInstance[];

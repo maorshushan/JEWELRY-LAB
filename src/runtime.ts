@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { create } from "zustand";
 import type { RingBuild } from "./geometry/ring";
+import type { Stone } from "./types";
 
 // Non-serialisable runtime objects shared between the scene and the UI.
 interface Runtime {
@@ -14,6 +15,8 @@ interface Runtime {
   fps: number;
   setDpr: ((dpr: number) => void) | null;
   dpr: number;
+  /** stones a tool (pavé row, scatter) would add, shown as see-through ghosts until added */
+  previewStones: Stone[] | null;
   set(p: Partial<Omit<Runtime, "set">>): void;
 }
 
@@ -28,6 +31,7 @@ export const useRuntime = create<Runtime>((set) => ({
   fps: 60,
   setDpr: null,
   dpr: 1,
+  previewStones: null,
   set: (p) => set(p),
 }));
 
