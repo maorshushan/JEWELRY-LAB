@@ -1,3 +1,4 @@
+import { isPlateKind, kindOf } from "../data/kinds";
 import { useState } from "react";
 import { useStore } from "../store";
 import { FILTERS, FILTER_ORDER, REGION_PARAMS, type ParamDef } from "../geometry/filters";
@@ -43,6 +44,7 @@ function FilterCard({ f, index, count }: { f: FilterInstance; index: number; cou
   const mutate = useStore((s) => s.mutate);
   const selected = useStore((s) => s.selectedFilter === f.id);
   const [showRegion, setShowRegion] = useState(false);
+  const plate = useStore((s) => isPlateKind(kindOf(s.design)));
   if (!def) return null;
   const upd = (fn: (x: FilterInstance) => void, key?: string) =>
     mutate((d) => {
@@ -56,7 +58,7 @@ function FilterCard({ f, index, count }: { f: FilterInstance; index: number; cou
       if (j < 0 || j >= d.filters.length) return;
       [d.filters[i], d.filters[j]] = [d.filters[j], d.filters[i]];
     });
-  const visible = def.params.filter((p) => p.type !== "hidden" && (p.type !== "text" || !p.showIf || String(f.params[p.showIf[0]]) === p.showIf[1]));
+  const visible = def.params.filter((p) => p.type !== "hidden" && (!p.only || p.only === (plate ? "plate" : "band")) && (p.type !== "text" || !p.showIf || String(f.params[p.showIf[0]]) === p.showIf[1]));
   return (
     <div className={"filter-card" + (selected ? " open" : "") + (f.enabled ? "" : " disabled")}>
       <div className="filter-head" onClick={() => useStore.getState().selectFilter(selected ? null : f.id)}>
@@ -124,6 +126,7 @@ export function FiltersPanel() {
   const filters = useStore((s) => s.design.filters);
   const animate = useStore((s) => s.ui.animate);
   const mutate = useStore((s) => s.mutate);
+  const plate = useStore((s) => isPlateKind(kindOf(s.design)));
   const hasAnimated = filters.some((f) => f.enabled && FILTERS[f.type]?.animated);
   const add = (type: string) => {
     const f = makeFilter(type, { seed: Math.floor(Math.random() * 999) });
@@ -145,7 +148,7 @@ export function FiltersPanel() {
       </Section>
       <Section title="Add a filter">
         <div className="filter-grid">
-          {FILTER_ORDER.map((t) => {
+          {FILTER_ORDER.filter((t) => !plate || FILTERS[t].plate).map((t) => {
             const def = FILTERS[t];
             return (
               <button key={t} className="filter-tile" onClick={() => add(t)}>

@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import type { Design, Inlay, ShapeParams } from "../types";
+import { PLATE_KINDS, type Design, type Inlay, type ShapeParams } from "../types";
+import { buildPlate, plateMinWall } from "./plate";
 import { FILTERS, regionWeights, type RingCtx } from "./filters";
 import { smoothstep } from "./noise";
 
@@ -91,6 +92,8 @@ export interface RingBuild {
   /** uvs are in mm: u along the band, v across it. `length` is the u extent; `closed` means u wraps. */
   inlayMeshes: { inlay: Inlay; positions: Float32Array; normals: Float32Array; uvs: Float32Array; index: Uint32Array; length: number; closed: boolean }[];
   ctx: RingCtx;
+  /** a solid plate (pendant, stud): rows run from the front centre (v = 0) to the back centre (v = 0.5) */
+  plate?: boolean;
 }
 
 const indexCache = new Map<string, Uint32Array>();
@@ -154,6 +157,7 @@ export function thicknessAt(s: ShapeParams, theta: number) {
 }
 
 export function buildRing(design: Design, res: Resolution, time = 0): RingBuild {
+  if (design.kind && PLATE_KINDS.includes(design.kind)) return buildPlate(design, res, time);
   const s = design.shape;
   const R = s.innerDiameter / 2;
   const [NU, NV] = gridSize(s, res);
@@ -360,7 +364,7 @@ export function buildRing(design: Design, res: Resolution, time = 0): RingBuild 
 }
 
 /** A closed tube (with flat end caps) along path(t), t in 0..1. */
-function tube(path: (t: number) => THREE.Vector3, r: number, segs: number, sides: number) {
+export function tube(path: (t: number) => THREE.Vector3, r: number, segs: number, sides: number) {
   const rings = segs + 1;
   const n = rings * sides + 2;
   const pos = new Float32Array(n * 3);
@@ -369,7 +373,9 @@ function tube(path: (t: number) => THREE.Vector3, r: number, segs: number, sides
     const t = a / segs;
     const p = path(t);
     const tan = path(Math.min(1, t + 1e-3)).sub(path(Math.max(0, t - 1e-3))).normalize();
-    const nx = new THREE.Vector3().crossVectors(tan, up).normalize();
+    // any reference direction not along the path works (a stud post runs straight along Z)
+    const ref = Math.abs(tan.dot(up)) > 0.9 ? new THREE.Vector3(1, 0, 0) : up;
+    const nx = new THREE.Vector3().crossVectors(tan, ref).normalize();
     const ny = new THREE.Vector3().crossVectors(nx, tan).normalize();
     for (let b = 0; b < sides; b++) {
       const ang = (b / sides) * Math.PI * 2;
@@ -437,10 +443,11 @@ export function colToU(b: RingBuild, i: number) {
 export function sampleSurface(b: RingBuild, u: number, v: number) {
   const { NU, NV, positions: p, normals: nn } = b;
   const fu = uToCol(b, u);
-  const fv = (((v % 1) + 1) % 1) * NV;
+  // a plate's rows run from the front centre (v = 0) out and round to the back centre (|v| = 0.5)
+  const fv = b.plate ? Math.min(1, Math.abs(v) * 2) * (NV - 1.001) : (((v % 1) + 1) % 1) * NV;
   const i0 = Math.floor(fu), j0 = Math.floor(fv);
   const tu = fu - i0, tv = fv - j0;
-  const i1 = b.open ? Math.min(i0 + 1, NU - 1) : (i0 + 1) % NU, j1 = (j0 + 1) % NV;
+  const i1 = b.open ? Math.min(i0 + 1, NU - 1) : (i0 + 1) % NU, j1 = b.plate ? Math.min(j0 + 1, NV - 1) : (j0 + 1) % NV;
   const ks = [(i0 * NV + j0) * 3, (i1 * NV + j0) * 3, (i0 * NV + j1) * 3, (i1 * NV + j1) * 3];
   const ws = [(1 - tu) * (1 - tv), tu * (1 - tv), (1 - tu) * tv, tu * tv];
   const pos = new THREE.Vector3(), nrm = new THREE.Vector3();
@@ -457,6 +464,10 @@ export function sampleSurface(b: RingBuild, u: number, v: number) {
 
 /** Grid cell → (u, v). Used when the user drags a stone over the band. */
 export function faceToUV(b: RingBuild, faceIndex: number) {
+  if (b.plate) {
+    const k = b.index[Math.min(b.index.length - 1, faceIndex * 3 + 1)];
+    return { u: colToU(b, Math.floor(k / b.NV)), v: ((k % b.NV) / (b.NV - 1)) / 2 };
+  }
   const cell = Math.floor(faceIndex / 2);
   const i = Math.floor(cell / b.NV), j = cell % b.NV;
   let v = (j + 0.5) / b.NV;
@@ -479,7 +490,7 @@ export function hitToUV(b: RingBuild, faceIndex: number, point: THREE.Vector3) {
   for (let q = 0; q < 3; q++) {
     const k = ks[q];
     vs[q].set(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]);
-    const u = colToU(b, Math.floor(k / NV)), v = (k % NV) / NV;
+    const u = colToU(b, Math.floor(k / NV)), v = b.plate ? ((k % NV) / (NV - 1)) / 2 : (k % NV) / NV;
     us.push(q ? wrapNear(u, us[0]) : u);
     ws.push(q ? wrapNear(v, ws[0]) : v);
   }
@@ -487,6 +498,11 @@ export function hitToUV(b: RingBuild, faceIndex: number, point: THREE.Vector3) {
   let u = us[0] * _bary.x + us[1] * _bary.y + us[2] * _bary.z;
   let v = ws[0] * _bary.x + ws[1] * _bary.y + ws[2] * _bary.z;
   u = ((u % 1) + 1) % 1;
+  if (b.plate) {
+    // the face centres belong to every column: take the angle from the point itself
+    u = (((Math.atan2(point.y, point.x) / (Math.PI * 2)) % 1) + 1) % 1;
+    return { u, v: Math.max(0, Math.min(0.5, v)) };
+  }
   v = ((v % 1) + 1) % 1;
   if (v > 0.5) v -= 1;
   return { u, v };
@@ -509,12 +525,17 @@ export function nearestUVToRay(b: RingBuild, ray: THREE.Ray, near: { u: number; 
       const facing = n[k] * ray.direction.x + n[k + 1] * ray.direction.y + n[k + 2] * ray.direction.z;
       if (facing > 0.15) continue;
       pt.set(p[k], p[k + 1], p[k + 2]);
-      let dv = Math.abs(j / NV - (((near.v % 1) + 1) % 1));
-      dv = Math.min(dv, 1 - dv);
+      let dv: number;
+      if (b.plate) dv = Math.abs(j / (NV - 1) / 2 - Math.abs(near.v));
+      else {
+        dv = Math.abs(j / NV - (((near.v % 1) + 1) % 1));
+        dv = Math.min(dv, 1 - dv);
+      }
       const score = ray.distanceSqToPoint(pt) + 40 * (du * du + dv * dv);
       if (score < best) { best = score; bi = i; bj = j; }
     }
   }
+  if (b.plate) return { u: colToU(b, bi), v: bj / (NV - 1) / 2 };
   let v = bj / NV;
   if (v > 0.5) v -= 1;
   return { u: colToU(b, bi), v };
@@ -539,6 +560,7 @@ export function meshVolume(p: ArrayLike<number>, idx: ArrayLike<number> | null) 
  * outer half (deepest dent) measured from its innermost point. Works after twists too.
  */
 export function minWall(b: RingBuild) {
+  if (b.plate) return plateMinWall(b);
   const { NU, NV, positions: p } = b;
   let min = Infinity;
   const rho = new Float32Array(NV);

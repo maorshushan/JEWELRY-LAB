@@ -1,5 +1,6 @@
-import type { Design, FilterInstance, Kind, ShapeParams, Stone } from "../types";
+import type { Design, FilterInstance, Kind, Outline, PlateParams, ShapeParams, Stone } from "../types";
 import { defaultsOf } from "../geometry/ring";
+import { DEFAULT_PLATE } from "../geometry/plate";
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -72,13 +73,54 @@ export const BASE_HOOPS: BasePreset[] = [
   { id: "huggie-wide", name: "Wide huggie", group: "Huggies", kind: "hoops", shape: { innerDiameter: 10, gap: 2.6, width: 5, topWidth: 5, thickness: 2.2, topThickness: 2.2, dome: 0.6, innerComfort: 0.3, edge: 0.35, ...HOOP } },
 ];
 
-export const ALL_BASES = [...BASE_RINGS, ...BASE_BRACELETS, ...BASE_HOOPS];
+// Pendants and earrings are plates: innerDiameter is the height, plate.width the width (mm).
+const plate = (o: Partial<PlateParams> & { outline: Outline; width: number }, height: number, rest: Partial<ShapeParams> = {}): Partial<ShapeParams> => ({
+  innerDiameter: height,
+  protectInner: true,
+  plate: { ...DEFAULT_PLATE, ...o },
+  ...rest,
+});
+export const BASE_PENDANTS: BasePreset[] = [
+  { id: "p-disc", name: "Round disc", group: "Discs", kind: "pendant", shape: plate({ outline: "circle", width: 16, thickness: 1.2, dome: 0.3, edge: 0.6 }, 16) },
+  { id: "p-coin", name: "Coin", group: "Discs", kind: "pendant", shape: plate({ outline: "circle", width: 20, thickness: 1.8, dome: 0.15, edge: 0.45 }, 20) },
+  { id: "p-oval", name: "Oval", group: "Discs", kind: "pendant", shape: plate({ outline: "oval", width: 13, thickness: 1.4, dome: 0.6 }, 19) },
+  { id: "p-pebble", name: "Pebble", group: "Discs", kind: "pendant", shape: plate({ outline: "oval", width: 15, thickness: 1.2, dome: 2.2, backDome: 1.2, edge: 1 }, 18) },
+  { id: "p-heart", name: "Heart", group: "Shapes", kind: "pendant", shape: plate({ outline: "heart", width: 18, thickness: 1.4, dome: 1.4, edge: 0.9 }, 17) },
+  { id: "p-drop", name: "Teardrop", group: "Shapes", kind: "pendant", shape: plate({ outline: "drop", width: 12, thickness: 1.4, dome: 1.6, edge: 0.9, fitting: "bail" }, 20) },
+  { id: "p-star", name: "Star", group: "Shapes", kind: "pendant", shape: plate({ outline: "star", width: 18, thickness: 1.4, dome: 1, edge: 0.8 }, 18) },
+  { id: "p-flower", name: "Flower", group: "Shapes", kind: "pendant", shape: plate({ outline: "flower", width: 18, thickness: 1.4, dome: 0.9, edge: 0.8 }, 18) },
+  { id: "p-hexagon", name: "Hexagon", group: "Shapes", kind: "pendant", shape: plate({ outline: "hexagon", width: 15, thickness: 1.5, dome: 0.2, edge: 0.4 }, 17) },
+  { id: "p-shield", name: "Shield", group: "Shapes", kind: "pendant", shape: plate({ outline: "shield", width: 14, thickness: 1.8, dome: 0.4, edge: 0.5 }, 18) },
+  { id: "p-cushion", name: "Cushion", group: "Shapes", kind: "pendant", shape: plate({ outline: "cushion", width: 15, thickness: 1.5, dome: 0.8, edge: 0.7 }, 15) },
+  { id: "p-bar", name: "Vertical bar", group: "Shapes", kind: "pendant", shape: plate({ outline: "bar", width: 5, thickness: 1.6, dome: 0.2, edge: 0.5, fitting: "bail", loopSize: 3 }, 28) },
+];
+
+const STUD = { fitting: "post" as const, wire: 0.8, thickness: 1.2 };
+const DROP = { fitting: "hook" as const, wire: 0.8, loopSize: 4 };
+export const BASE_EARRINGS: BasePreset[] = [
+  { id: "e-dot", name: "Dot stud", group: "Studs", kind: "earrings", shape: plate({ outline: "circle", width: 6, dome: 0.9, edge: 1, ...STUD }, 6) },
+  { id: "e-heart", name: "Heart stud", group: "Studs", kind: "earrings", shape: plate({ outline: "heart", width: 7.4, dome: 0.9, edge: 1, ...STUD }, 7) },
+  { id: "e-star", name: "Star stud", group: "Studs", kind: "earrings", shape: plate({ outline: "star", width: 7.5, dome: 0.7, edge: 0.9, ...STUD }, 7.5) },
+  { id: "e-flower", name: "Flower stud", group: "Studs", kind: "earrings", shape: plate({ outline: "flower", width: 7.5, dome: 0.7, edge: 0.9, ...STUD }, 7.5) },
+  { id: "e-hex", name: "Hexagon stud", group: "Studs", kind: "earrings", shape: plate({ outline: "hexagon", width: 6.5, dome: 0.15, edge: 0.5, ...STUD }, 7.5) },
+  { id: "e-drop", name: "Teardrop", group: "Drops", kind: "earrings", shape: plate({ outline: "drop", width: 9, thickness: 1.2, dome: 1.2, edge: 0.9, ...DROP }, 15) },
+  { id: "e-disc", name: "Disc drop", group: "Drops", kind: "earrings", shape: plate({ outline: "circle", width: 13, thickness: 1, dome: 0.2, edge: 0.6, ...DROP }, 13) },
+  { id: "e-heartdrop", name: "Heart drop", group: "Drops", kind: "earrings", shape: plate({ outline: "heart", width: 12, thickness: 1.2, dome: 1.1, edge: 0.9, ...DROP }, 11.5) },
+  { id: "e-bar", name: "Bar drop", group: "Drops", kind: "earrings", shape: plate({ outline: "bar", width: 3, thickness: 1.4, dome: 0.2, edge: 0.6, ...DROP }, 24) },
+];
+
+export const ALL_BASES = [...BASE_RINGS, ...BASE_BRACELETS, ...BASE_HOOPS, ...BASE_PENDANTS, ...BASE_EARRINGS];
 export const basesFor = (kind: Kind) => ALL_BASES.filter((b) => (b.kind ?? "ring") === kind);
 
 export function baseShape(id: string, keepDiameter?: number): ShapeParams {
   const p = ALL_BASES.find((b) => b.id === id) ?? BASE_RINGS[0];
-  const s = { ...BASE, ...p.shape, profile: p.id };
-  if (keepDiameter) s.innerDiameter = keepDiameter;
+  const s: ShapeParams = { ...BASE, ...p.shape, profile: p.id };
+  if (s.plate) s.plate = { ...s.plate };
+  if (keepDiameter) {
+    // a plate keeps its proportions when its height changes
+    if (s.plate) s.plate.width = +((s.plate.width * keepDiameter) / s.innerDiameter).toFixed(2);
+    s.innerDiameter = keepDiameter;
+  }
   return s;
 }
 
@@ -108,7 +150,7 @@ export function blankDesign(kind: Kind = "ring"): Design {
   const first = basesFor(kind)[0];
   return {
     kind,
-    name: kind === "ring" ? "Untitled ring" : kind === "bracelet" ? "Untitled bracelet" : "Untitled hoops",
+    name: { ring: "Untitled ring", bracelet: "Untitled bracelet", hoops: "Untitled hoops", pendant: "Untitled pendant", earrings: "Untitled earrings" }[kind],
     shape: baseShape(first.id),
     filters: [],
     stones: [],

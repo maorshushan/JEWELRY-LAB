@@ -8,6 +8,7 @@ export function SizePanel() {
   const kind = useStore((s) => kindOf(s.design));
   if (kind === "bracelet") return <BraceletSize />;
   if (kind === "hoops") return <HoopSize />;
+  if (kind === "pendant" || kind === "earrings") return <PlateSize kind={kind} />;
   return <RingSize />;
 }
 
@@ -127,6 +128,99 @@ function HoopSize() {
           </ul>
         </div>
       </Section>
+    </div>
+  );
+}
+
+const PENDANT_ROWS = [
+  { d: 10, look: "Charm: for a bracelet or layered with other pendants" },
+  { d: 15, look: "Dainty: an everyday initial or symbol" },
+  { d: 20, look: "Classic: the most worn size" },
+  { d: 25, look: "Medium: easy to see across a table" },
+  { d: 35, look: "Statement: wear it on its own, on a heavier chain" },
+];
+const EARRING_ROWS = [
+  { d: 4, look: "Tiny stud: a second or third piercing" },
+  { d: 6, look: "Small stud: the everyday size" },
+  { d: 8, look: "Stud: easy to see, still sits on the lobe" },
+  { d: 12, look: "Small drop: hangs just below the lobe" },
+  { d: 20, look: "Drop: moves when you move" },
+  { d: 30, look: "Long drop: reaches toward the jaw" },
+];
+const CHAINS = [
+  { cm: 40, where: "Choker: sits at the base of the neck" },
+  { cm: 45, where: "Princess: just below the collarbone, the most common length" },
+  { cm: 50, where: "Matinee: a little lower, good for larger pendants" },
+  { cm: 60, where: "Long: mid-chest, over clothes" },
+];
+
+function PlateSize({ kind }: { kind: "pendant" | "earrings" }) {
+  const shape = useStore((s) => s.design.shape);
+  const mutate = useStore((s) => s.mutate);
+  const info = KINDS[kind];
+  const d = shape.innerDiameter;
+  const width = shape.plate?.width ?? d;
+  const setD = (v: number) =>
+    mutate((x) => {
+      if (x.shape.plate) x.shape.plate = { ...x.shape.plate, width: +((x.shape.plate.width * v) / x.shape.innerDiameter).toFixed(2) };
+      x.shape.innerDiameter = v;
+    }, "size");
+  const rows = kind === "pendant" ? PENDANT_ROWS : EARRING_ROWS;
+  const near = rows.reduce((a, b) => (Math.abs(b.d - d) < Math.abs(a.d - d) ? b : a));
+  return (
+    <div className="panel">
+      <Section title={kind === "pendant" ? "Pendant size" : "Earring size"}>
+        <div className="size-hero">
+          <div><b>{d.toFixed(1)}</b><span>Tall, mm</span></div>
+          <div><b>{width.toFixed(1)}</b><span>Wide, mm</span></div>
+          {info.pair && <div><b>×2</b><span>A pair</span></div>}
+        </div>
+        <Slider label="Height" value={d} min={info.range[0]} max={info.range[1]} step={info.range[2]} unit="mm" onChange={setD} hint="Width follows; change it on its own in the Shape tab" />
+      </Section>
+      <Section title="Size guide">
+        <div className="table-wrap">
+          <table className="size-table">
+            <thead><tr><th>Tall mm</th><th>How it looks</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.d} className={r === near ? "active" : ""} onClick={() => setD(r.d)}>
+                  <td>{r.d}</td><td style={{ textAlign: "left" }}>{r.look}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="hint">Tap a row to use that size. Heights leave out the loop, bail, post or hook.</p>
+      </Section>
+      {kind === "pendant" ? (
+        <Section title="Chain length">
+          <div className="table-wrap">
+            <table className="size-table">
+              <thead><tr><th>Chain cm</th><th>Where it sits</th></tr></thead>
+              <tbody>
+                {CHAINS.map((c) => <tr key={c.cm}><td>{c.cm}</td><td style={{ textAlign: "left" }}>{c.where}</td></tr>)}
+              </tbody>
+            </table>
+          </div>
+          <div className="tips">
+            <b>Tips</b>
+            <ul>
+              <li>The loop's inside has to fit over the chain's clasp, or be threaded on before the clasp is fitted. 4 mm suits most fine chains.</li>
+              <li>A pendant that is heavier than about 6 g pulls a fine chain flat: pick a thicker chain or a lighter design.</li>
+            </ul>
+          </div>
+        </Section>
+      ) : (
+        <Section title="Tips">
+          <div className="tips">
+            <ul>
+              <li>Hold a coin or a ruler against your lobe in a mirror to see how a size will sit.</li>
+              <li>The post and hook are 0.8 mm by default, the standard 20 gauge. Studs need a butterfly back.</li>
+              <li>Keep each drop under about 4 g so it hangs straight and doesn't stretch the piercing.</li>
+            </ul>
+          </div>
+        </Section>
+      )}
     </div>
   );
 }

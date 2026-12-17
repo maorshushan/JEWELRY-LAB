@@ -15,9 +15,9 @@ const svg = (...children: ReactNode[]) =>
 export const JEWELRY_TYPES: JewelryType[] = [
   { id: "ring", name: "Ring", note: "Bands, signets, solitaires", available: true,
     icon: () => svg(h("ellipse", { key: 1, cx: 20, cy: 23, rx: 12, ry: 11 }), h("ellipse", { key: 2, cx: 20, cy: 23, rx: 8.5, ry: 7.5 }), h("path", { key: 3, d: "M16 11.5 20 6l4 5.5" })) },
-  { id: "pendant", name: "Pendant", note: "On a chain or as a charm", available: false,
+  { id: "pendant", name: "Pendant", note: "Discs, hearts, stars and more", available: true,
     icon: () => svg(h("path", { key: 1, d: "M6 5c4 10 24 10 28 0" }), h("circle", { key: 2, cx: 20, cy: 15, r: 2 }), h("path", { key: 3, d: "M20 17l-6 9 6 9 6-9z" })) },
-  { id: "earrings", name: "Earrings", note: "Studs and drops", available: false,
+  { id: "earrings", name: "Earrings", note: "Studs and drops, sold as a pair", available: true,
     icon: () => svg(h("circle", { key: 1, cx: 13, cy: 10, r: 3 }), h("path", { key: 2, d: "M13 13v6l-4 6 4 6 4-6-4-6" }), h("circle", { key: 3, cx: 28, cy: 10, r: 3 }), h("path", { key: 4, d: "M28 13v6l-4 6 4 6 4-6-4-6" })) },
   { id: "hoops", name: "Hoop earrings", note: "Hoops and huggies, sold as a pair", available: true,
     icon: () => svg(h("circle", { key: 1, cx: 13, cy: 22, r: 8 }), h("circle", { key: 2, cx: 28, cy: 22, r: 8 })) },

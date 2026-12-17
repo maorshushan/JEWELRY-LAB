@@ -26,9 +26,28 @@ export interface ShapeParams {
   gap?: number; // mm opening along the centre line; 0 = closed (cuffs, hoops)
   gapAt?: number; // degrees where the opening is centred (270 = bottom, 90 = top)
   post?: number; // mm diameter of an ear post bridging the gap (hoop earrings); 0 = none
+  /** Pendants and stud/drop earrings are a solid plate, not a band. Its height is innerDiameter. */
+  plate?: PlateParams;
 }
 
-export type Kind = "ring" | "bracelet" | "hoops";
+export type Outline = "circle" | "oval" | "heart" | "drop" | "cushion" | "hexagon" | "shield" | "star" | "bar" | "flower";
+export type Fitting = "loop" | "bail" | "post" | "hook" | "none";
+
+export interface PlateParams {
+  outline: Outline;
+  width: number; // mm, across (height is shape.innerDiameter)
+  thickness: number; // mm at the edge
+  dome: number; // mm the front bulges beyond the edge
+  backDome: number; // mm the back bulges (0 = flat back)
+  edge: number; // 0..1 roundness of the edge (1 = fully round)
+  fitting: Fitting; // pendants: loop or bail; earrings: post (stud) or hook (drop)
+  wire: number; // mm diameter of the loop, bail, post or hook wire
+  loopSize: number; // mm inside diameter of the loop / bail
+}
+
+export type Kind = "ring" | "bracelet" | "hoops" | "pendant" | "earrings";
+/** Kinds built as a solid plate rather than a band. */
+export const PLATE_KINDS: Kind[] = ["pendant", "earrings"];
 
 export type CutId =
   | "round" | "oval" | "cushion" | "princess" | "emerald" | "pear" | "marquise" | "trillion" | "baguette"

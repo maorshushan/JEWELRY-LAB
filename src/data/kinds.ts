@@ -50,7 +50,22 @@ export const KINDS: Record<Kind, KindInfo> = {
     short: (d) => `${d.toFixed(0)} mm`,
     long: (d) => `${d.toFixed(1)} mm inside · pair`,
   },
+  pendant: {
+    id: "pendant", name: "Pendant", noun: "pendant", untitled: "Untitled pendant", groups: ["Discs", "Shapes"], pair: false,
+    range: [6, 60, 0.5], defaultDiameter: 18,
+    sizes: [10, 12, 15, 18, 20, 25, 30, 40].map((d) => ({ value: d, label: `${d} mm tall${d <= 12 ? " · charm" : d >= 30 ? " · statement" : ""}` })),
+    short: (d) => `${d.toFixed(0)} mm`,
+    long: (d) => `${d.toFixed(1)} mm tall`,
+  },
+  earrings: {
+    id: "earrings", name: "Earrings", noun: "earrings", untitled: "Untitled earrings", groups: ["Studs", "Drops"], pair: true,
+    range: [3, 40, 0.5], defaultDiameter: 7,
+    sizes: [4, 5, 6, 7, 8, 10, 12, 15, 20, 25].map((d) => ({ value: d, label: `${d} mm tall${d <= 8 ? " · stud" : " · drop"}` })),
+    short: (d) => `${d.toFixed(0)} mm`,
+    long: (d) => `${d.toFixed(1)} mm tall · pair`,
+  },
 };
+export const isPlateKind = (k: Kind) => k === "pendant" || k === "earrings";
 
 export const kindOf = (d: Pick<Design, "kind">): Kind => d.kind ?? "ring";
 export const kindInfo = (d: Pick<Design, "kind">) => KINDS[kindOf(d)];

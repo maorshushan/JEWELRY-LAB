@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { STARTERS, baseShape, basesFor, blankDesign } from "../data/presets";
 import { METALS, metalById } from "../data/materials";
-import { KINDS } from "../data/kinds";
+import { KINDS, isPlateKind } from "../data/kinds";
 import { JEWELRY_TYPES, QUICK_METALS, metalShort } from "../data/jewelry";
 import { putProject, type Collection, type Project } from "../storage/projects";
 import { uid } from "../data/presets";
@@ -135,7 +135,7 @@ export function NewPieceModal({
                     <span className="np-group__name">{g}</span>
                     <div className="np-chips">
                       {items.map((b) => (
-                        <button key={b.id} className="jl-chip" aria-pressed={start.kind === "base" && start.id === b.id} onClick={() => setStart({ kind: "base", id: b.id })}>
+                        <button key={b.id} className="jl-chip" aria-pressed={start.kind === "base" && start.id === b.id} onClick={() => { setStart({ kind: "base", id: b.id }); if (isPlateKind(type) && b.shape.innerDiameter) setDiameter(b.shape.innerDiameter); }}>
                           {b.name}
                         </button>
                       ))}
@@ -157,7 +157,7 @@ export function NewPieceModal({
 
           <section className="np-section np-two">
             <label className="jl-field">
-              <span className="jl-label">{type === "ring" ? "Ring size" : type === "bracelet" ? "Bracelet size" : "Hoop size"}</span>
+              <span className="jl-label">{type === "ring" ? "Ring size" : type === "bracelet" ? "Bracelet size" : type === "hoops" ? "Hoop size" : "Height"}</span>
               <select className="jl-select" id="np-size" value={diameter} onChange={(e) => setDiameter(+e.target.value)}>
                 {info.sizes.some((o) => o.value === diameter) ? null : <option value={diameter}>{info.short(diameter)}</option>}
                 {info.sizes.map((o) => (
@@ -168,7 +168,11 @@ export function NewPieceModal({
                 ? "Not sure? Measure your finger later in the Size tab."
                 : type === "bracelet"
                   ? "Inside measurement. A bangle has to slip over your hand: see the guide in the Size tab."
-                  : "Inside diameter of one hoop. You can set any size in the editor."}</span>
+                  : type === "hoops"
+                    ? "Inside diameter of one hoop. You can set any size in the editor."
+                    : type === "pendant"
+                      ? "Top to bottom, without the loop. Width follows the shape; change both in the editor."
+                      : "Height of one earring, without the post or hook. Studs are usually 4–8 mm."}</span>
             </label>
             <div className="jl-field">
               <span className="jl-label">Metal</span>

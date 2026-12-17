@@ -1,9 +1,10 @@
 import { useStore } from "../store";
 import { STARTERS, baseShape, basesFor } from "../data/presets";
-import { KINDS, kindOf } from "../data/kinds";
+import { KINDS, isPlateKind, kindOf } from "../data/kinds";
+import { plateOf } from "../geometry/plate";
 import { Section, Slider, Toggle } from "./controls";
 import { describeSize, diameterToUs, usToDiameter } from "../data/sizes";
-import type { ShapeParams } from "../types";
+import type { Fitting, Outline, PlateParams, ShapeParams } from "../types";
 
 export function ShapePanel() {
   const shape = useStore((s) => s.design.shape);
@@ -38,7 +39,7 @@ export function ShapePanel() {
                   className={"chip" + (shape.profile === b.id ? " active" : "")}
                   onClick={() =>
                     mutate((d) => {
-                      d.shape = { ...baseShape(b.id, kind === "ring" ? (b.shape.innerDiameter ?? shape.innerDiameter) : shape.innerDiameter), protectInner: kind === "hoops" ? false : shape.protectInner };
+                      d.shape = { ...baseShape(b.id, kind === "ring" || isPlateKind(kind) ? (b.shape.innerDiameter ?? shape.innerDiameter) : shape.innerDiameter), protectInner: kind === "hoops" ? false : shape.protectInner };
                     })
                   }
                 >
@@ -91,6 +92,8 @@ export function ShapePanel() {
           <p className="hint">Hoops are made as a pair: weight and price cover both earrings.</p>
         </Section>
       )}
+      {isPlateKind(kind) && <PlateControls />}
+      {!isPlateKind(kind) && <>
       <Section title="Band dimensions">
         <Slider label="Width" value={shape.width} min={1} max={wide ? 40 : 16} step={0.05} unit="mm" onChange={(v) => set("width", v)} />
         <Slider label="Thickness" value={shape.thickness} min={0.8} max={wide ? 8 : 6} step={0.05} unit="mm" onChange={(v) => set("thickness", v)} />
@@ -109,6 +112,76 @@ export function ShapePanel() {
         <Slider label="Concave" value={shape.concave} min={0} max={1} step={0.01} onChange={(v) => set("concave", v)} />
         <Toggle label={kind === "hoops" ? "Filters keep inside smooth" : "Filters keep inside smooth (comfort fit)"} value={shape.protectInner} onChange={(v) => set("protectInner", v)} />
       </Section>
+      </>}
     </div>
+  );
+}
+
+const OUTLINES: [Outline, string][] = [
+  ["circle", "Circle"], ["oval", "Oval"], ["heart", "Heart"], ["drop", "Drop"], ["cushion", "Cushion"],
+  ["hexagon", "Hexagon"], ["shield", "Shield"], ["star", "Star"], ["flower", "Flower"], ["bar", "Bar"],
+];
+
+function PlateControls() {
+  const shape = useStore((s) => s.design.shape);
+  const kind = useStore((s) => kindOf(s.design));
+  const mutate = useStore((s) => s.mutate);
+  const info = KINDS[kind];
+  const pl = plateOf(shape);
+  const setP = <K extends keyof PlateParams>(k: K, v: PlateParams[K]) =>
+    mutate((d) => {
+      d.shape.plate = { ...plateOf(d.shape), [k]: v };
+    }, "plate-" + k);
+  /** Change the height and keep the proportions. */
+  const setHeight = (h: number) =>
+    mutate((d) => {
+      const p = plateOf(d.shape);
+      const k = h / d.shape.innerDiameter;
+      d.shape.plate = { ...p, width: +(p.width * k).toFixed(2) };
+      d.shape.innerDiameter = h;
+    }, "shape-innerDiameter");
+  const fittings: [Fitting, string, string][] = kind === "pendant"
+    ? [["loop", "Jump ring", "A round ring on top for the chain"], ["bail", "Bail", "A wide loop the chain slides through"], ["none", "None", "No fitting: glue-on, charm or to solder yourself"]]
+    : [["post", "Stud post", "A straight post behind, for a butterfly back"], ["hook", "Ear hook", "A French hook on top: the shape hangs below the ear"], ["none", "None", "No fitting"]];
+  const wireLabel = pl.fitting === "post" ? "Post" : pl.fitting === "hook" ? "Hook wire" : "Wire";
+  return (
+    <>
+      <Section title="Size" right={<span className="pill">{shape.innerDiameter.toFixed(1)} × {pl.width.toFixed(1)} mm</span>}>
+        <div className="chips">
+          {info.sizes.map((o) => (
+            <button key={o.value} className={"chip" + (Math.abs(shape.innerDiameter - o.value) < 0.3 ? " active" : "")} onClick={() => setHeight(o.value)}>
+              {o.value} mm
+            </button>
+          ))}
+        </div>
+        <Slider label="Height" value={shape.innerDiameter} min={info.range[0]} max={info.range[1]} step={info.range[2]} unit="mm" onChange={setHeight} hint="Top to bottom, without the fitting" />
+        <Slider label="Width" value={pl.width} min={2} max={Math.max(60, info.range[1] * 1.6)} step={0.1} unit="mm" onChange={(v) => setP("width", v)} />
+      </Section>
+      <Section title="Outline">
+        <div className="chips">
+          {OUTLINES.map(([id, name]) => (
+            <button key={id} className={"chip" + (pl.outline === id ? " active" : "")} onClick={() => setP("outline", id)}>{name}</button>
+          ))}
+        </div>
+      </Section>
+      <Section title="Body">
+        <Slider label="Thickness" value={pl.thickness} min={0.6} max={4} step={0.05} unit="mm" onChange={(v) => setP("thickness", v)} hint="At the edge" />
+        <Slider label="Front dome" value={pl.dome} min={0} max={4} step={0.05} unit="mm" onChange={(v) => setP("dome", v)} hint="0 = flat face; more = a puffy, pebble-like front" />
+        <Slider label="Back dome" value={pl.backDome} min={0} max={3} step={0.05} unit="mm" onChange={(v) => setP("backDome", v)} hint="0 = flat back, the easiest to wear and to cast" />
+        <Slider label="Edge roundness" value={pl.edge} min={0.1} max={1} step={0.01} onChange={(v) => setP("edge", v)} />
+        <Toggle label="Filters keep the back smooth" value={shape.protectInner} onChange={(v) => mutate((d) => { d.shape.protectInner = v; }, "shape-protectInner")} />
+      </Section>
+      <Section title="Fitting">
+        <div className="chips">
+          {fittings.map(([id, name, hint]) => (
+            <button key={id} title={hint} className={"chip" + (pl.fitting === id ? " active" : "")} onClick={() => setP("fitting", id)}>{name}</button>
+          ))}
+        </div>
+        <p className="hint">{fittings.find((f) => f[0] === pl.fitting)?.[2]}</p>
+        {pl.fitting !== "none" && <Slider label={wireLabel} value={pl.wire} min={0.6} max={2.5} step={0.05} unit="mm" onChange={(v) => setP("wire", v)} hint={pl.fitting === "post" || pl.fitting === "hook" ? "Standard ear wire is 0.8 mm (20 gauge)" : undefined} />}
+        {(pl.fitting === "loop" || pl.fitting === "bail") && <Slider label="Loop size" value={pl.loopSize} min={2} max={10} step={0.1} unit="mm" onChange={(v) => setP("loopSize", v)} hint="Inside; make it wider than your chain's clasp" />}
+        {info.pair && <p className="hint">Earrings are made as a pair: weight and price cover both.</p>}
+      </Section>
+    </>
   );
 }

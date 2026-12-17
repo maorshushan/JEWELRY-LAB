@@ -1,3 +1,4 @@
+import { isPlateKind, kindOf } from "../data/kinds";
 import { useStore } from "../store";
 import { FINISHES, INLAYS, INLAY_GROUPS, METALS, inlayById, metalById } from "../data/materials";
 import { inlayFinish } from "../scene/inlayMaterial";
@@ -55,6 +56,7 @@ export function MaterialPanel() {
   const metal = useStore((s) => s.design.metal);
   const inlays = useStore((s) => s.design.inlays);
   const ui = useStore((s) => s.ui);
+  const plate = useStore((s) => isPlateKind(kindOf(s.design)));
   const mutate = useStore((s) => s.mutate);
   const preset = metalById(metal.id);
   const groups = [...new Set(METALS.map((m) => m.group))];
@@ -87,12 +89,12 @@ export function MaterialPanel() {
           ))}
         </div>
       </Section>
-      <Section title={`Inlays (${inlays.length})`} right={
+      {!plate && <Section title={`Inlays (${inlays.length})`} right={
         <button className="btn small primary" onClick={() => mutate((d) => void d.inlays.push({ id: uid(), material: "opal", center: 0, width: 0.45, depth: 0.5, arcCenter: 90, arcSpan: 360 }))}>＋ Add</button>
       }>
         {!inlays.length && <p className="empty">Inlay a channel of opal, wood, enamel, glow resin or a contrasting metal into the band.</p>}
         {inlays.map((i) => <InlayEditor key={i.id} inlay={i} />)}
-      </Section>
+      </Section>}
       <Section title="Studio lighting">
         <div className="chips">
           {ENVS.map((e) => (

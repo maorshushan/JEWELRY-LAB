@@ -10,8 +10,12 @@ const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 export function surprise(current: Design): Design {
   const kind = kindOf(current);
   const base = pick(basesFor(kind));
-  const shape = baseShape(base.id, current.shape.innerDiameter);
-  const pool = ["fluid", "melt", "twist", "wave", "crystal", "hammered", "organic", "noise", "ripple", "rope", "pattern", "glitch"];
+  const plate = kind === "pendant" || kind === "earrings";
+  // a plate takes its base's own height: a drop is much taller than a stud
+  const shape = baseShape(base.id, plate ? undefined : current.shape.innerDiameter);
+  const pool = plate
+    ? ["fluid", "hammered", "organic", "noise", "stamp"]
+    : ["fluid", "melt", "twist", "wave", "crystal", "hammered", "organic", "noise", "ripple", "rope", "pattern", "glitch"];
   const n = 1 + Math.floor(Math.random() * 2.4);
   const filters = Array.from({ length: n }, () => {
     const type = pick(pool);
@@ -35,11 +39,11 @@ export function surprise(current: Design): Design {
   }
   return {
     ...current,
-    name: pick(["Nebula", "Tidal", "Ember", "Glacier", "Orbit", "Mirage", "Lumen", "Solstice", "Fable", "Velvet Storm"]) + " " + { ring: "Ring", bracelet: base.group === "Cuffs" ? "Cuff" : "Bangle", hoops: "Hoops" }[kind],
+    name: pick(["Nebula", "Tidal", "Ember", "Glacier", "Orbit", "Mirage", "Lumen", "Solstice", "Fable", "Velvet Storm"]) + " " + { ring: "Ring", bracelet: base.group === "Cuffs" ? "Cuff" : "Bangle", hoops: "Hoops", pendant: "Pendant", earrings: base.group === "Studs" ? "Studs" : "Drops" }[kind],
     shape,
     filters,
     stones,
-    inlays: Math.random() < 0.15 ? [{ id: Math.random().toString(36).slice(2), material: pick(["opal", "turquoise", "glow", "enamel-blue", "malachite"]), center: 0, width: 0.4, depth: 0.5, arcCenter: 90, arcSpan: 360 }] : [],
+    inlays: !plate && Math.random() < 0.15 ? [{ id: Math.random().toString(36).slice(2), material: pick(["opal", "turquoise", "glow", "enamel-blue", "malachite"]), center: 0, width: 0.4, depth: 0.5, arcCenter: 90, arcSpan: 360 }] : [],
     metal: { id: metal.id, finish: pick(["polished", "polished", "satin", "brushed"] as const), customColor: null },
   };
 }

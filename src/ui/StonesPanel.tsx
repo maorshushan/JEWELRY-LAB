@@ -105,11 +105,19 @@ function PaveTool() {
   const [center, setCenter] = useState(90);
   const [v, setV] = useState(0);
   const [setting, setSetting] = useState<SettingType>("flush");
+  const build = useRuntime((s) => s.build);
+  const plate = !!build?.plate;
+  // on a plate the row follows the outline at a set distance from the centre
+  const [ring, setRing] = useState(0.75);
+  const rowV = plate && build ? ring * plateFaceV(build) : v;
+  const circ = useMemo(
+    () => (plate && build ? loopLength(build, rowV) : Math.PI * (shape.innerDiameter + shape.thickness * 2)),
+    [plate, build, rowV, shape.innerDiameter, shape.thickness],
+  );
   const stones = useMemo(() => {
-    const circ = Math.PI * (shape.innerDiameter + shape.thickness * 2);
-    const step = (size + gap) / circ;
-    return Array.from({ length: count }, (_, i) => makeStone({ size, setting, u: center / 360 + (i - (count - 1) / 2) * step, v }));
-  }, [shape.innerDiameter, shape.thickness, count, size, gap, center, v, setting]);
+    const step = (size + gap) / Math.max(1, circ);
+    return Array.from({ length: count }, (_, i) => makeStone({ size, setting, u: center / 360 + (i - (count - 1) / 2) * step, v: rowV }));
+  }, [circ, count, size, gap, center, rowV, setting]);
   const markAdded = usePreview(stones);
   const add = () => {
     mutate((d) => void d.stones.push(...stones.map((s) => ({ ...s, id: uid() }))));
@@ -117,12 +125,14 @@ function PaveTool() {
   };
   return (
     <>
-      <p className="hint">The see-through stones on the ring show where the row will go.</p>
+      <p className="hint">The see-through stones show where the row will go.{plate ? " On a pendant or stud the row follows the outline." : ""}</p>
       <Slider label="Stones" value={count} min={2} max={80} step={1} onChange={setCount} />
       <Slider label="Stone size" value={size} min={0.8} max={4} step={0.05} unit="mm" onChange={setSize} />
       <Slider label="Gap" value={gap} min={0} max={3} step={0.05} unit="mm" onChange={setGap} />
       <Slider label="Centered at" value={center} min={0} max={360} step={1} unit="°" onChange={setCenter} />
-      <Slider label="Across" value={v} min={-0.45} max={0.45} step={0.01} onChange={setV} />
+      {plate
+        ? <Slider label="From the centre" value={ring} min={0} max={0.95} step={0.01} onChange={setRing} hint="0 = the middle, 1 = the edge. Many stones close to the edge make a halo." />
+        : <Slider label="Across" value={v} min={-0.45} max={0.45} step={0.01} onChange={setV} />}
       <Select label="Setting" value={setting} options={SETTINGS.map((s) => ({ value: s.id, label: s.name }))} onChange={(x) => setSetting(x as SettingType)} />
       <button className="btn primary" onClick={add}>Add pavé row</button>
     </>
@@ -145,6 +155,7 @@ function scatterStones(build: RingBuild | null, o: { count: number; min: number;
     const th = u * Math.PI * 2;
     return nrm.x * Math.cos(th) + nrm.y * Math.sin(th);
   };
+  if (build.plate) return scatterOnPlate(build, o, rnd, palette);
   const ctxShape = build.ctx.shape;
   const perim = 2 * (Math.max(ctxShape.width, ctxShape.topWidth) + Math.max(ctxShape.thickness, ctxShape.topThickness));
   for (let i = 0, tries = 0; i < o.count && tries < o.count * 60; tries++) {
@@ -163,6 +174,44 @@ function scatterStones(build: RingBuild | null, o: { count: number; min: number;
   return out;
 }
 
+/** The front face's share of v: rows 0..faceRows of NV run from the centre to the edge. */
+const plateFaceV = (b: RingBuild) => ((b.ctx.plate?.faceRows ?? b.NV / 4) / (b.NV - 1)) / 2;
+
+/** On a pendant or stud the stones spread evenly over the front face, clear of the rounded edge. */
+function scatterOnPlate(build: RingBuild, o: { count: number; min: number; max: number; mixGems: boolean }, rnd: () => number, palette: string[]) {
+  const vFace = plateFaceV(build);
+  const placed: { p: THREE.Vector3; r: number }[] = [];
+  const out: Stone[] = [];
+  for (let i = 0, tries = 0; i < o.count && tries < o.count * 80; tries++) {
+    const size = o.min + (Math.max(o.max, o.min) - o.min) * rnd() ** 2;
+    const u = rnd();
+    const v = Math.sqrt(rnd()) * vFace * 0.97; // uniform over the area
+    const { pos: p, nrm } = sampleSurface(build, u, v);
+    if (nrm.z < 0.75) continue;
+    // both sides of the stone must still be on the face
+    const r = size / 2;
+    const edge = sampleSurface(build, u, vFace).pos;
+    if (Math.hypot(edge.x - p.x, edge.y - p.y) < r + 0.3) continue;
+    if (placed.some((q) => q.p.distanceTo(p) < q.r + r + 0.25)) continue;
+    placed.push({ p, r });
+    out.push(makeStone({ u, v, size, setting: "flush", gem: o.mixGems ? palette[Math.floor(rnd() * palette.length)] : "diamond" }));
+    i++;
+  }
+  return out;
+}
+
+/** Length of the loop at a fixed v, measured on the surface (a plate's outline is not a circle). */
+function loopLength(build: RingBuild, v: number) {
+  let len = 0;
+  let prev = sampleSurface(build, 0, v).pos;
+  for (let k = 1; k <= 96; k++) {
+    const p = sampleSurface(build, k / 96, v).pos;
+    len += p.distanceTo(prev);
+    prev = p;
+  }
+  return len;
+}
+
 function ScatterTool() {
   const mutate = useStore((s) => s.mutate);
   const build = useRuntime((s) => s.build);
@@ -172,6 +221,7 @@ function ScatterTool() {
   const [spread, setSpread] = useState(120);
   const [mixGems, setMixGems] = useState(false);
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e6));
+  const plate = !!build?.plate;
   const stones = useMemo(() => scatterStones(build, { count, min, max, spread, mixGems, seed }), [build, count, min, max, spread, mixGems, seed]);
   const markAdded = usePreview(stones);
   const add = () => {
@@ -180,13 +230,13 @@ function ScatterTool() {
   };
   return (
     <>
-      <p className="hint">Stones go on the outside of the band, around the top. The see-through stones show the layout.</p>
+      <p className="hint">{plate ? "Stones spread over the front of the piece." : "Stones go on the outside of the band, around the top."} The see-through stones show the layout.</p>
       <Slider label="Stones" value={count} min={2} max={60} step={1} onChange={setCount} />
       <Slider label="Smallest" value={min} min={0.8} max={4} step={0.05} unit="mm" onChange={setMin} />
       <Slider label="Largest" value={max} min={0.8} max={6} step={0.05} unit="mm" onChange={setMax} />
-      <Slider label="Spread around the top" value={spread} min={20} max={360} step={5} unit="°" onChange={setSpread} />
+      {!plate && <Slider label="Spread around the top" value={spread} min={20} max={360} step={5} unit="°" onChange={setSpread} />}
       <Toggle label="Rainbow mix" value={mixGems} onChange={setMixGems} />
-      {stones.length < count && <p className="hint">Only {stones.length} fit without touching. Spread them wider or make them smaller.</p>}
+      {stones.length < count && <p className="hint">Only {stones.length} fit without touching. {plate ? "Make them smaller or the piece bigger." : "Spread them wider or make them smaller."}</p>}
       <div className="row">
         <button className="btn ghost" onClick={() => setSeed(Math.floor(Math.random() * 1e6))}>Shuffle</button>
         <button className="btn primary" onClick={add}>Scatter stones</button>
@@ -211,10 +261,10 @@ export function StonesPanel() {
           useStore.getState().select(s.id);
         }}>＋ Add stone</button>
         <button className={"btn" + (placing ? " active" : "")} onClick={() => useStore.getState().setUI({ placing: !placing })}>
-          {placing ? "Tap the ring to place…" : "Tap to place"}
+          {placing ? "Tap the piece to place…" : "Tap to place"}
         </button>
       </div>
-      <p className="hint">Drag any stone on the ring to move it. Drag empty space to orbit the view, and pinch or scroll to zoom.</p>
+      <p className="hint">Drag any stone to move it. Drag empty space to orbit the view, and pinch or scroll to zoom.</p>
       <Toggle
         label="Snap stones into line"
         value={snap}

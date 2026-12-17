@@ -44,43 +44,59 @@ function StudioEnvironment() {
   return <color attach="background" args={[env.background]} />;
 }
 
-/** Outer radius of the piece in the ring plane, mm. A ring is about 11, a bangle about 37. */
+/** Bounds of the piece including its fittings (a pendant's loop, an earring's hook or post). */
+function pieceBox(build: RingBuild | null) {
+  const box = new THREE.Box3();
+  if (!build) return box.set(new THREE.Vector3(-11, -11, -2), new THREE.Vector3(11, 11, 2));
+  const add = (p: Float32Array) => {
+    for (let i = 0; i < p.length; i += 3) {
+      box.min.x = Math.min(box.min.x, p[i]); box.max.x = Math.max(box.max.x, p[i]);
+      box.min.y = Math.min(box.min.y, p[i + 1]); box.max.y = Math.max(box.max.y, p[i + 1]);
+      box.min.z = Math.min(box.min.z, p[i + 2]); box.max.z = Math.max(box.max.z, p[i + 2]);
+    }
+  };
+  add(build.positions);
+  build.extras.forEach((x) => add(x.positions));
+  return box;
+}
+/** Half the size of the piece in its main plane, mm. A ring is about 11, a bangle about 37, a stud 4. */
 function pieceRadius(build: RingBuild | null) {
-  if (!build) return 11;
-  let r = 0;
-  const p = build.positions;
-  for (let i = 0; i < p.length; i += 3) r = Math.max(r, p[i] * p[i] + p[i + 1] * p[i + 1]);
-  return Math.sqrt(r);
+  const b = pieceBox(build);
+  return Math.max(b.max.x - b.min.x, b.max.y - b.min.y) / 2;
 }
 /** How much bigger than a ring the piece is: scales the camera distance, floor and shadow. */
-const frameScale = (r: number) => Math.max(0.8, r / 11);
+const frameScale = (r: number) => Math.max(0.5, r / 11);
 
 /**
  * Pull the camera in or out when the piece's size changes a lot (opening a bracelet after a
- * ring, or dragging a hoop from 10 to 60 mm), keeping the direction the user is looking from.
+ * ring, or a stud after a pendant), keeping the direction the user is looking from, and aim
+ * at the middle of the piece (a pendant's loop makes it taller above the centre).
  */
 function AutoFrame() {
   const build = useRuntime((s) => s.build);
   const projectId = useStore((s) => s.projectId);
+  const kind = useStore((s) => s.design.kind ?? "ring");
   const { camera, controls } = useThree();
-  const framed = useRef<{ r: number; id: string | null } | null>(null);
+  const framed = useRef<{ r: number; id: string | null; kind: string; cy: number } | null>(null);
   useEffect(() => {
     if (!build) return;
+    const box = pieceBox(build);
     const r = pieceRadius(build);
+    const c = box.getCenter(new THREE.Vector3());
     const f = framed.current;
-    const changed = !f || f.id !== projectId || r / f.r > 1.3 || f.r / r > 1.3;
+    const changed = !f || f.id !== projectId || f.kind !== kind || r / f.r > 1.3 || f.r / r > 1.3 || Math.abs(c.y - f.cy) > r * 0.25;
     if (!changed) return;
-    framed.current = { r, id: projectId };
-    if (!f && r < 15) return; // a ring on first load: keep the default view
+    framed.current = { r, id: projectId, kind, cy: c.y };
+    if (!f && kind === "ring" && r > 8 && r < 15) return; // a ring on first load: keep the default view
     const ctl = controls as unknown as { target: THREE.Vector3; update(): void } | null;
     const target = ctl?.target ?? new THREE.Vector3();
     const dir = camera.position.clone().sub(target);
     if (dir.lengthSq() < 1e-6) dir.set(0.55, 0.26, 0.8);
-    const dist = 6.2 * r * (isMobileDevice ? 1.2 : 1);
-    target.set(0, 0, 0);
-    camera.position.copy(dir.normalize().multiplyScalar(dist));
+    const dist = 6.2 * Math.max(r, 4.5) * (isMobileDevice ? 1.2 : 1);
+    target.set(0, c.y, 0);
+    camera.position.copy(dir.normalize().multiplyScalar(dist).add(target));
     ctl?.update();
-  }, [build, projectId, camera, controls]);
+  }, [build, projectId, kind, camera, controls]);
   return null;
 }
 
@@ -90,10 +106,7 @@ function Floor() {
   const env = ENVS.find((e) => e.id === envId) ?? ENVS[0];
   const y = useMemo(() => {
     if (!build) return -12;
-    let min = Infinity;
-    const p = build.positions;
-    for (let i = 1; i < p.length; i += 3) if (p[i] < min) min = p[i];
-    return min - 0.02;
+    return pieceBox(build).min.y - 0.02;
   }, [build]);
   const k = useMemo(() => frameScale(pieceRadius(build)), [build]);
   const sweep = useMemo(() => sweepGeometry(), []);
@@ -214,7 +227,7 @@ export function Viewer() {
         </Suspense>
         <Floor />
         <AutoFrame />
-        <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={8} maxDistance={700} autoRotate={autoRotate} autoRotateSpeed={1.2} target={[0, 0, 0]} />
+        <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={8} maxDistance={700} autoRotate={autoRotate} autoRotateSpeed={1.2} />
         <Interaction container={wrapRef} />
         {!low && <Effects />}
       </Canvas>

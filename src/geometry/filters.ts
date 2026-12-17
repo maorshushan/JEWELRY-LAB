@@ -17,18 +17,21 @@ export interface RingCtx {
   pos: Float32Array; // working positions
   time: number;
   shape: ShapeParams;
+  /** set for pendants and studs: a solid plate W × H mm, T thick at the edge, facing +Z */
+  plate?: { W: number; H: number; T: number; faceRows: number };
   normals(): Float32Array; // normals of the current positions
   touch(): void; // mark positions changed
 }
 
-export type ParamDef =
+export type ParamDef = (
   | { key: string; label: string; type: "range"; min: number; max: number; step: number; default: number; unit?: string }
   | { key: string; label: string; type: "toggle"; default: boolean }
   | { key: string; label: string; type: "select"; options: { value: string; label: string }[]; default: string }
   | { key: string; label: string; type: "seed"; default: number }
   | { key: string; label: string; type: "text"; default: string; showIf?: [string, string] }
   | { key: string; label: string; type: "stamp-source"; default: string; maskKey: string; textKey: string }
-  | { key: string; label: string; type: "hidden"; default: string };
+  | { key: string; label: string; type: "hidden"; default: string }
+) & { /** shown only on band pieces (rings, bracelets, hoops) or only on plates (pendants, studs) */ only?: "band" | "plate" };
 
 export type Params = Record<string, ParamValue>;
 
@@ -39,6 +42,7 @@ export interface FilterDef {
   blurb: string;
   params: ParamDef[];
   animated?: boolean; // reacts to time
+  plate?: boolean; // also works on pendants and studs (a solid plate)
   apply(ctx: RingCtx, p: Params, region: Float32Array): void;
 }
 
@@ -104,16 +108,22 @@ export const FILTERS: Record<string, FilterDef> = {
     name: "Stamp",
     icon: "St",
     blurb: "Press a symbol, your own text, a drawing or an image into the metal (debossed) or raise it (embossed). Use it once or repeat it around the ring.",
+    plate: true,
     params: [
       { key: "glyph", label: "Stamp", type: "stamp-source", default: "♥", maskKey: "mask", textKey: "text" },
       { key: "mask", label: "Custom shape", type: "hidden", default: "" },
       { key: "text", label: "Text", type: "text", default: "AB", showIf: ["glyph", "text"] },
       { key: "size", label: "Size", type: "range", min: 1, max: 16, step: 0.1, default: 5, unit: "mm" },
       { key: "depth", label: "Depth (− deboss / + emboss)", type: "range", min: -1, max: 1, step: 0.01, default: -0.3, unit: "mm" },
-      { key: "angle", label: "Position around", type: "range", min: 0, max: 360, step: 1, default: 90, unit: "°" },
-      { key: "across", label: "Position across", type: "range", min: -0.5, max: 0.5, step: 0.01, default: 0 },
+      { key: "side", label: "Side", type: "select", default: "front", only: "plate", options: [
+        { value: "front", label: "Front" }, { value: "back", label: "Back (engraving)" },
+      ] },
+      { key: "angle", label: "Position around", type: "range", min: 0, max: 360, step: 1, default: 90, unit: "°", only: "band" },
+      { key: "across", label: "Position across", type: "range", min: -0.5, max: 0.5, step: 0.01, default: 0, only: "band" },
+      { key: "offsetX", label: "Left / right", type: "range", min: -0.5, max: 0.5, step: 0.01, default: 0, only: "plate" },
+      { key: "offsetY", label: "Up / down", type: "range", min: -0.5, max: 0.5, step: 0.01, default: 0, only: "plate" },
       { key: "rotation", label: "Rotation", type: "range", min: -180, max: 180, step: 1, default: 0, unit: "°" },
-      { key: "repeat", label: "Repeat around", type: "range", min: 1, max: 40, step: 1, default: 1 },
+      { key: "repeat", label: "Repeat around", type: "range", min: 1, max: 40, step: 1, default: 1, only: "band" },
       { key: "soft", label: "Edge softness", type: "range", min: 0, max: 1, step: 0.01, default: 0.25 },
       { key: "bold", label: "Bold", type: "toggle", default: true },
     ],
@@ -131,6 +141,25 @@ export const FILTERS: Record<string, FilterDef> = {
       const gap = (a: number, b: number) => Math.hypot(base[a * 3] - base[b * 3], base[a * 3 + 1] - base[b * 3 + 1], base[a * 3 + 2] - base[b * 3 + 2]);
       const rot = (num(p, "rotation") * Math.PI) / 180;
       const cr = Math.cos(rot), sr = Math.sin(rot);
+      if (ctx.plate) {
+        // on a plate the stamp is projected straight onto the front (or back) face
+        const back = p.side === "back";
+        const ox = num(p, "offsetX") * ctx.plate.W, oy = num(p, "offsetY") * ctx.plate.H;
+        const bn = ctx.baseN;
+        displace(ctx, region, (i, j, k) => {
+          const nz = bn[k * 3 + 2] * (back ? -1 : 1);
+          if (nz < 0.2) return 0;
+          // seen from behind, x is mirrored so the engraving reads the right way round
+          const lx = (back ? -1 : 1) * base[k * 3] - ox, ly = base[k * 3 + 1] - oy;
+          const x = (lx * cr + ly * sr) / size, y = (-lx * sr + ly * cr) / size;
+          if (Math.abs(x) > 0.75 || Math.abs(y) > 0.75) return 0;
+          const cell = Math.max(gap(k, ((i + 1) % NU) * NV + j), gap(k, i * NV + Math.min(NV - 1, j + 1)));
+          const bevel = Math.max(softW, cell * 3);
+          const d = sampleSDF(sdf, x + 0.5, 0.5 - y) * size;
+          return depth * smoothstep(-bevel * 0.5, bevel * 0.5, d) * smoothstep(0.2, 0.5, nz);
+        });
+        return;
+      }
       const a0 = (num(p, "angle") * Math.PI) / 180;
       const across = num(p, "across");
       displace(ctx, region, (i, j) => {
@@ -154,6 +183,7 @@ export const FILTERS: Record<string, FilterDef> = {
   },
   fluid: {
     type: "fluid",
+    plate: true,
     name: "Liquid Metal",
     icon: "Lq",
     blurb: "Flowing molten blobs with drops spilling over the edges. Turn on Live flow to animate.",
@@ -163,9 +193,9 @@ export const FILTERS: Record<string, FilterDef> = {
       { key: "scale", label: "Blob size", type: "range", min: 2, max: 20, step: 0.1, default: 7, unit: "mm" },
       { key: "flow", label: "Swirl", type: "range", min: 0, max: 3, step: 0.05, default: 1.3 },
       { key: "gloop", label: "Gloopiness", type: "range", min: 0, max: 1, step: 0.01, default: 0.45 },
-      { key: "drips", label: "Edge drips", type: "range", min: 0, max: 16, step: 1, default: 5 },
-      { key: "dripLength", label: "Drip length", type: "range", min: 0, max: 8, step: 0.1, default: 3, unit: "mm" },
-      { key: "dripWidth", label: "Drip width", type: "range", min: 0.4, max: 4, step: 0.05, default: 1.5, unit: "mm" },
+      { key: "drips", label: "Edge drips", type: "range", min: 0, max: 16, step: 1, default: 5, only: "band" },
+      { key: "dripLength", label: "Drip length", type: "range", min: 0, max: 8, step: 0.1, default: 3, unit: "mm", only: "band" },
+      { key: "dripWidth", label: "Drip width", type: "range", min: 0.4, max: 4, step: 0.05, default: 1.5, unit: "mm", only: "band" },
       { key: "speed", label: "Flow speed", type: "range", min: 0, max: 2, step: 0.05, default: 0.6 },
       { key: "seed", label: "Seed", type: "seed", default: 7 },
     ],
@@ -190,7 +220,7 @@ export const FILTERS: Record<string, FilterDef> = {
       });
       // edge drips: stretch the band's side edge into hanging tongues ending in a droplet
       const count = num(p, "drips");
-      if (count > 0 && num(p, "dripLength") > 0) {
+      if (count > 0 && num(p, "dripLength") > 0 && !ctx.plate) {
         const rnd = mulberry32(num(p, "seed") * 31 + 5);
         const drips = Array.from({ length: count }, () => ({
           th: rnd() * TAU,
@@ -399,6 +429,7 @@ export const FILTERS: Record<string, FilterDef> = {
 
   hammered: {
     type: "hammered",
+    plate: true,
     name: "Hammered",
     icon: "Hm",
     blurb: "Hand-forged hammer dents. Combine with the satin finish for an artisan look.",
@@ -422,6 +453,7 @@ export const FILTERS: Record<string, FilterDef> = {
 
   organic: {
     type: "organic",
+    plate: true,
     name: "Organic Cells",
     icon: "Oc",
     blurb: "Voronoi cells: raised veins like a leaf, puffy cells, or a cratered surface.",
@@ -452,6 +484,7 @@ export const FILTERS: Record<string, FilterDef> = {
 
   noise: {
     type: "noise",
+    plate: true,
     name: "Rough Noise",
     icon: "Rn",
     blurb: "Natural stone or bark-like roughness. Ridged mode looks like lava rock.",
@@ -467,6 +500,14 @@ export const FILTERS: Record<string, FilterDef> = {
       const n = simplex(num(p, "seed") + 50);
       const sc = 1 / num(p, "scale"), amt = num(p, "amount"), oct = num(p, "octaves");
       const ridged = !!p.ridged, st = num(p, "stretch");
+      if (ctx.plate) {
+        const b = ctx.base;
+        displace(ctx, region, (_i, _j, k) => {
+          const v = n.fbm(b[k * 3] * sc * st, b[k * 3 + 1] * sc, b[k * 3 + 2] * sc, oct);
+          return ridged ? amt * (Math.pow(1 - Math.abs(v), 3) - 0.3) : amt * v;
+        });
+        return;
+      }
       displace(ctx, region, (i, j) => {
         const { s, z, C } = surfaceCoords(ctx, i, j);
         // wrap the around-coordinate on a circle so the seam is invisible
