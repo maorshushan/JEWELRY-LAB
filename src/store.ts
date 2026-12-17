@@ -19,7 +19,11 @@ export interface UIState {
   sparkle: number;
 }
 
+export type View = "home" | "editor";
+
 interface Store {
+  view: View;
+  setView(v: View): void;
   design: Design;
   past: Design[];
   future: Design[];
@@ -53,7 +57,18 @@ function loadInitial(): Design {
   return STARTERS[0].make();
 }
 
+function initialView(): View {
+  if (typeof location === "undefined") return "home";
+  const q = new URLSearchParams(location.search);
+  if (q.has("starter") || q.has("piece") || q.has("edit") || location.hash.startsWith("#d=")) return "editor";
+  return "home";
+}
+
 export const useStore = create<Store>((set, get) => ({
+  view: initialView(),
+  setView(v) {
+    set({ view: v });
+  },
   design: loadInitial(),
   past: [],
   future: [],

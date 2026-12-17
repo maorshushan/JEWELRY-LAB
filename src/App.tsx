@@ -7,13 +7,18 @@ import { StonesPanel } from "./ui/StonesPanel";
 import { MaterialPanel } from "./ui/MaterialPanel";
 import { MeasureModal, SizePanel } from "./ui/SizePanel";
 import { ExportPanel, ShareButton } from "./ui/ExportPanel";
-import { ProjectsModal, saveCurrent } from "./ui/ProjectsModal";
+import { saveCurrent } from "./ui/ProjectsModal";
+import { Home } from "./home/Home";
+import { goHome } from "./nav";
+import { getProject, putProject } from "./storage/projects";
+import { thumbnail } from "./export/exporters";
+import { useRuntime } from "./runtime";
 import { surprise } from "./ui/surprise";
 import { designFromHash } from "./storage/share";
 import { describeSize } from "./data/sizes";
 import { metalById } from "./data/materials";
 import { STARTERS } from "./data/presets";
-import { Icons } from "./ui/icons";
+import { Icons, UI } from "./ui/icons";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "shape", label: "Shape" },
@@ -61,12 +66,34 @@ function SheetHandle() {
 }
 
 export default function App() {
+  const view = useStore((s) => s.view);
+  return view === "home" ? <Home /> : <Editor />;
+}
+
+/** A piece created from the home page has no picture yet: take one once the ring has rendered. */
+function useAutoThumbnail(projectId: string | null) {
+  useEffect(() => {
+    if (!projectId) return;
+    const t = setTimeout(async () => {
+      const p = await getProject(projectId);
+      const gl = useRuntime.getState().gl;
+      if (p && !p.thumbnail && gl) await putProject({ ...p, thumbnail: thumbnail(gl) });
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [projectId]);
+}
+
+function Editor() {
   const ui = useStore((s) => s.ui);
   const design = useStore((s) => s.design);
   const dirty = useStore((s) => s.dirty);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   const projectId = useStore((s) => s.projectId);
+  useAutoThumbnail(projectId);
+  useEffect(() => {
+    document.title = (design.name || "Untitled") + " · JEWELRY LAB";
+  }, [design.name]);
 
   useEffect(() => {
     const starter = new URLSearchParams(location.search).get("starter");
@@ -116,10 +143,10 @@ export default function App() {
   return (
     <div className={"app sheet-" + ui.sheet}>
       <header className="topbar">
-        <div className="brand">
-          <span className="logo">💍</span>
-          <span className="brand-name">JEWELRY LAB<small>by Maor Shushan</small></span>
-        </div>
+        <button className="jl-btn jl-btn--ghost back-btn" onClick={() => goHome()} title="Back to your pieces (saves first)">
+          {UI.back()}<span className="hide-sm">Pieces</span>
+        </button>
+        <div className="jl-wordmark brand-mark hide-sm">JEWELRY LAB<small>by Maor Shushan</small></div>
         <input
           className="design-name"
           value={design.name}
@@ -127,12 +154,11 @@ export default function App() {
           aria-label="Design name"
         />
         <div className="top-actions">
-          <button className="icon-btn" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={() => useStore.getState().undo()}>↶</button>
-          <button className="icon-btn" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo} onClick={() => useStore.getState().redo()}>↷</button>
-          <button className="btn surprise" title="Random design" onClick={() => useStore.getState().setDesign(surprise(design))}>🎲<span className="hide-sm"> Surprise me</span></button>
-          <button className="btn" onClick={() => useStore.getState().setUI({ showProjects: true })}>📁<span className="hide-sm"> My designs</span></button>
+          <button className="icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!canUndo} onClick={() => useStore.getState().undo()}>{UI.undo()}</button>
+          <button className="icon-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={!canRedo} onClick={() => useStore.getState().redo()}>{UI.redo()}</button>
+          <button className="btn surprise" title="Random design" onClick={() => useStore.getState().setDesign(surprise(design))}>{UI.dice()}<span className="hide-sm"> Surprise me</span></button>
           <button className={"btn" + (dirty || !projectId ? " primary" : "")} onClick={() => saveCurrent()} title="Save (Ctrl+S)">
-            💾<span className="hide-sm"> {projectId ? (dirty ? "Save" : "Saved") : "Save"}</span>
+            {dirty || !projectId ? UI.save() : UI.check()}<span className="hide-sm"> {projectId ? (dirty ? "Save" : "Saved") : "Save"}</span>
           </button>
           <span className="hide-sm"><ShareButton /></span>
         </div>
@@ -141,11 +167,11 @@ export default function App() {
         <div className="stage">
           <Viewer />
           <div className="stage-overlay top">
-            <span className="pill glass">{metalById(design.metal.id).name} · US {size.us} / EU {size.eu}</span>
+            <span className="jl-readout stage-readout"><b>{metalById(design.metal.id).name}</b> US {size.us} · EU {size.eu} · {design.shape.innerDiameter.toFixed(2)} mm</span>
             {ui.placing && <span className="pill glass accent">Tap the ring to place a stone · <button className="link" onClick={() => useStore.getState().setUI({ placing: false })}>Done</button></span>}
           </div>
           <div className="stage-overlay bottom">
-            <button className={"fab" + (ui.autoRotate ? " active" : "")} title="Turntable" onClick={() => useStore.getState().setUI({ autoRotate: !ui.autoRotate })}>⟳</button>
+            <button className={"fab" + (ui.autoRotate ? " active" : "")} title="Turntable" aria-label="Turntable" onClick={() => useStore.getState().setUI({ autoRotate: !ui.autoRotate })}>{UI.rotate()}</button>
           </div>
         </div>
         <aside className="sidepanel">
@@ -169,7 +195,6 @@ export default function App() {
           </button>
         ))}
       </nav>
-      <ProjectsModal />
       <MeasureModal />
     </div>
   );

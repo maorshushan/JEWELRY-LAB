@@ -115,7 +115,7 @@ export function ShareButton() {
       } catch {
         setFallback(url);
       }
-    }}>{copied ? "✓ Link copied" : "🔗 Share link"}</button>
+    }}>{copied ? "Link copied" : "Share link"}</button>
     {fallback && (
       <div className="share-fallback" onClick={() => setFallback(null)}>
         <input readOnly value={fallback} onFocus={(e) => e.target.select()} onClick={(e) => e.stopPropagation()} autoFocus />
@@ -151,7 +151,7 @@ function PhotoTool({ name }: { name: string }) {
       <div className="export-grid">
         {PHOTO_SIZES.map((s) => (
           <button key={s.px} className="btn" disabled={busy !== null} onClick={() => take(s.px)}>
-            <b>📸 {s.label}</b><span>{busy === s.px ? "Rendering…" : s.note}</span>
+            <b>{s.label}</b><span>{busy === s.px ? "Rendering…" : s.note}</span>
           </button>
         ))}
       </div>

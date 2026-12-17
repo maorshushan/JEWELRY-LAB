@@ -19,7 +19,7 @@ export function SizePanel() {
         </div>
         <Slider label="Inner diameter" value={d} min={13} max={24} step={0.05} unit="mm" onChange={setD} />
         <p className="hint">Inner circumference: {size.circumference.toFixed(1)} mm</p>
-        <button className="btn primary" onClick={() => useStore.getState().setUI({ showMeasure: true })}>📏 Measure a ring on this screen</button>
+        <button className="btn primary" onClick={() => useStore.getState().setUI({ showMeasure: true })}>Measure a ring on this screen</button>
       </Section>
       <Section title="Size chart">
         <div className="table-wrap">

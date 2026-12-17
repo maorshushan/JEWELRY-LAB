@@ -48,7 +48,7 @@ function FilterCard({ f, index, count }: { f: FilterInstance; index: number; cou
           <button className="icon-btn" title="Move up" disabled={index === 0} onClick={() => move(-1)}>↑</button>
           <button className="icon-btn" title="Move down" disabled={index === count - 1} onClick={() => move(1)}>↓</button>
           <button className="icon-btn" title={f.enabled ? "Hide" : "Show"} onClick={() => upd((x) => void (x.enabled = !x.enabled))}>
-            {f.enabled ? "👁" : "◌"}
+            {f.enabled ? "On" : "Off"}
           </button>
           <button className="icon-btn danger" title="Remove" onClick={() => mutate((d) => void (d.filters = d.filters.filter((q) => q.id !== f.id)))}>✕</button>
         </span>

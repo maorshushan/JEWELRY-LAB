@@ -136,7 +136,7 @@ function ScatterTool() {
       <Slider label="Smallest" value={min} min={0.8} max={4} step={0.05} unit="mm" onChange={setMin} />
       <Slider label="Largest" value={max} min={0.8} max={6} step={0.05} unit="mm" onChange={setMax} />
       <Toggle label="Rainbow mix" value={mixGems} onChange={setMixGems} />
-      <button className="btn primary" onClick={add}>✨ Scatter stones</button>
+      <button className="btn primary" onClick={add}>Scatter stones</button>
     </>
   );
 }
@@ -156,7 +156,7 @@ export function StonesPanel() {
           useStore.getState().select(s.id);
         }}>＋ Add stone</button>
         <button className={"btn" + (placing ? " active" : "")} onClick={() => useStore.getState().setUI({ placing: !placing })}>
-          {placing ? "✓ Tap the ring to place…" : "👆 Tap to place"}
+          {placing ? "Tap the ring to place…" : "Tap to place"}
         </button>
       </div>
       <p className="hint">Drag any stone on the ring to move it. Drag empty space to orbit the view, and pinch or scroll to zoom.</p>

@@ -99,7 +99,7 @@ export const FILTERS: Record<string, FilterDef> = {
   stamp: {
     type: "stamp",
     name: "Stamp",
-    icon: "🔖",
+    icon: "St",
     blurb: "Press a symbol or your own text into the metal (debossed) or raise it (embossed). Use it once or repeat it around the ring.",
     params: [
       { key: "glyph", label: "Symbol", type: "select", default: "♥", options: [
@@ -146,7 +146,7 @@ export const FILTERS: Record<string, FilterDef> = {
   fluid: {
     type: "fluid",
     name: "Liquid Metal",
-    icon: "💧",
+    icon: "Lq",
     blurb: "Flowing molten blobs with drops spilling over the edges. Turn on Live flow to animate.",
     animated: true,
     params: [
@@ -222,7 +222,7 @@ export const FILTERS: Record<string, FilterDef> = {
   melt: {
     type: "melt",
     name: "Dripping Coat",
-    icon: "🫠",
+    icon: "Dc",
     blurb: "A thick molten coat pours over the top and runs down the sides in drips.",
     animated: true,
     params: [
@@ -278,7 +278,7 @@ export const FILTERS: Record<string, FilterDef> = {
   twist: {
     type: "twist",
     name: "Twist",
-    icon: "🌀",
+    icon: "Tw",
     blurb: "Rotates the cross-section along the band. Use it with the knife-edge or square profile.",
     params: [
       { key: "turns", label: "Turns", type: "range", min: -12, max: 12, step: 0.5, default: 3 },
@@ -319,7 +319,7 @@ export const FILTERS: Record<string, FilterDef> = {
   wave: {
     type: "wave",
     name: "Wave Band",
-    icon: "〰️",
+    icon: "Wv",
     blurb: "Makes the whole band snake or pinch from side to side.",
     params: [
       { key: "mode", label: "Mode", type: "select", default: "snake", options: [
@@ -351,7 +351,7 @@ export const FILTERS: Record<string, FilterDef> = {
   ripple: {
     type: "ripple",
     name: "Ripples",
-    icon: "🌊",
+    icon: "Rp",
     blurb: "Rhythmic ridges around the band, straight or diagonal.",
     params: [
       { key: "count", label: "Ridges", type: "range", min: 3, max: 160, step: 1, default: 36 },
@@ -381,7 +381,7 @@ export const FILTERS: Record<string, FilterDef> = {
   hammered: {
     type: "hammered",
     name: "Hammered",
-    icon: "🔨",
+    icon: "Hm",
     blurb: "Hand-forged hammer dents. Combine with the satin finish for an artisan look.",
     params: [
       { key: "size", label: "Dent size", type: "range", min: 0.5, max: 6, step: 0.05, default: 2, unit: "mm" },
@@ -404,7 +404,7 @@ export const FILTERS: Record<string, FilterDef> = {
   organic: {
     type: "organic",
     name: "Organic Cells",
-    icon: "🍃",
+    icon: "Oc",
     blurb: "Voronoi cells: raised veins like a leaf, puffy cells, or a cratered surface.",
     params: [
       { key: "mode", label: "Style", type: "select", default: "veins", options: [
@@ -434,7 +434,7 @@ export const FILTERS: Record<string, FilterDef> = {
   noise: {
     type: "noise",
     name: "Rough Noise",
-    icon: "🪨",
+    icon: "Rn",
     blurb: "Natural stone or bark-like roughness. Ridged mode looks like lava rock.",
     params: [
       { key: "amount", label: "Amount", type: "range", min: 0, max: 2.5, step: 0.01, default: 0.45, unit: "mm" },
@@ -464,7 +464,7 @@ export const FILTERS: Record<string, FilterDef> = {
   glitch: {
     type: "glitch",
     name: "Glitch",
-    icon: "📟",
+    icon: "Gl",
     blurb: "Digital slices that jump out and shift sideways, like a corrupted 3D file.",
     params: [
       { key: "slices", label: "Slices", type: "range", min: 4, max: 120, step: 1, default: 36 },
@@ -499,7 +499,7 @@ export const FILTERS: Record<string, FilterDef> = {
   crystal: {
     type: "crystal",
     name: "Crystal Facets",
-    icon: "💎",
+    icon: "Cf",
     blurb: "Slices the band into flat facets, like a cut gemstone.",
     params: [
       { key: "facets", label: "Facets around", type: "range", min: 3, max: 48, step: 1, default: 9 },
@@ -559,7 +559,7 @@ export const FILTERS: Record<string, FilterDef> = {
   rope: {
     type: "rope",
     name: "Rope Braid",
-    icon: "🪢",
+    icon: "Rb",
     blurb: "Twisted strands like a rope or a braided cable.",
     params: [
       { key: "strands", label: "Strands", type: "range", min: 2, max: 10, step: 1, default: 3 },
@@ -579,7 +579,7 @@ export const FILTERS: Record<string, FilterDef> = {
   pattern: {
     type: "pattern",
     name: "Engraved Pattern",
-    icon: "🔱",
+    icon: "Ep",
     blurb: "A repeating engraved or embossed pattern: knurl, lines, beads, scales, waves or checker.",
     params: [
       { key: "mode", label: "Pattern", type: "select", default: "knurl", options: [

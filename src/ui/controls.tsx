@@ -104,7 +104,7 @@ export function Seed({ label, value, onChange }: { label: string; value: number;
         <button type="button" className="btn ghost" onClick={() => onChange(Math.max(0, value - 1))}>−</button>
         <span className="seed-val">#{value}</span>
         <button type="button" className="btn ghost" onClick={() => onChange(value + 1)}>+</button>
-        <button type="button" className="btn" onClick={() => onChange(Math.floor(Math.random() * 9999))}>🎲 Shuffle</button>
+        <button type="button" className="btn" onClick={() => onChange(Math.floor(Math.random() * 9999))}>Shuffle</button>
       </span>
     </label>
   );
