@@ -54,7 +54,38 @@ export const REGION_PARAMS: ParamDef[] = [
   { key: "regionCenter", label: "Region center", type: "range", min: 0, max: 360, step: 1, default: 90, unit: "°" },
   { key: "regionSpan", label: "Region span", type: "range", min: 10, max: 360, step: 1, default: 360, unit: "°" },
   { key: "regionFeather", label: "Region softness", type: "range", min: 0, max: 180, step: 1, default: 40, unit: "°" },
+  { key: "regionAcross", label: "Across the band", type: "select", default: "all", only: "band", options: [
+    { value: "all", label: "Whole width" }, { value: "centre", label: "Centre strip" }, { value: "edges", label: "Both edges" },
+    { value: "front", label: "Front edge" }, { value: "back", label: "Back edge" },
+  ] },
+  { key: "regionAcrossWidth", label: "Strip width", type: "range", min: 0.05, max: 1, step: 0.01, default: 0.35, only: "band" },
 ];
+
+/**
+ * Per-row weight for the part of the band's width a filter acts on (rows go round the cross-section:
+ * phi 0 = middle of the outside, ±90° = the edges). Null when the filter covers the whole width.
+ */
+export function acrossWeights(ctx: { NV: number; phi: Float32Array }, p: Params) {
+  const mode = String(p.regionAcross ?? "all");
+  if (mode === "all") return null;
+  const w = Math.min(1, Math.max(0.02, Number(p.regionAcrossWidth ?? 0.35)));
+  const half = Math.PI / 2, soft = 0.12;
+  const out = new Float32Array(ctx.NV);
+  for (let j = 0; j < ctx.NV; j++) {
+    const a = Math.atan2(Math.sin(ctx.phi[j]), Math.cos(ctx.phi[j]));
+    const d = Math.abs(a);
+    let v: number;
+    if (mode === "centre") v = 1 - smoothstep(w * half - soft / 2, w * half + soft / 2, d);
+    else {
+      // from (1 - w) of the way out, over the corner and a little down the side
+      v = smoothstep((1 - w) * half - soft / 2, (1 - w) * half + soft / 2, d) * (1 - smoothstep(half + 0.35, half + 0.6, d));
+      if (mode === "front" && a < 0) v = 0;
+      if (mode === "back" && a > 0) v = 0;
+    }
+    out[j] = v;
+  }
+  return out;
+}
 
 /** Per-column weight for the angular region a filter acts on. 90° = top of the ring. */
 export function regionWeights(ctx: { NU: number; theta: Float32Array }, p: Params) {
@@ -710,7 +741,92 @@ export const FILTERS: Record<string, FilterDef> = {
   },
 };
 
+/** Distance along a plate's outline per column (mm), from the outline radii (wid / 2). */
+function outlineArc(ctx: RingCtx) {
+  const { NU, theta, wid } = ctx;
+  const cum = new Float32Array(NU + 1);
+  for (let i = 0; i < NU; i++) {
+    const i1 = (i + 1) % NU;
+    const r0 = wid[i] / 2, r1 = wid[i1] / 2;
+    const t1 = i1 === 0 ? TAU : theta[i1];
+    cum[i + 1] = cum[i] + Math.hypot(r1 * Math.cos(t1) - r0 * Math.cos(theta[i]), r1 * Math.sin(t1) - r0 * Math.sin(theta[i]));
+  }
+  return cum;
+}
+
+FILTERS.milgrain = {
+  type: "milgrain",
+  name: "Milgrain",
+  icon: "Mg",
+  blurb: "Rows of tiny beads along the edges, the classic vintage finish. On pendants and studs they follow the outline.",
+  plate: true,
+  params: [
+    { key: "rows", label: "Rows", type: "select", default: "edges", options: [
+      { value: "edges", label: "Both edges" }, { value: "front", label: "Front edge" }, { value: "back", label: "Back edge" },
+      { value: "centre", label: "Centre line" }, { value: "edges-centre", label: "Edges + centre" },
+    ], only: "band" },
+    { key: "side", label: "Side", type: "select", default: "front", only: "plate", options: [
+      { value: "front", label: "Front" }, { value: "back", label: "Back" }, { value: "both", label: "Front and back" },
+    ] },
+    { key: "bead", label: "Bead size", type: "range", min: 0.2, max: 1.4, step: 0.01, default: 0.5, unit: "mm" },
+    { key: "height", label: "Height", type: "range", min: 0.1, max: 1, step: 0.01, default: 0.7 },
+    { key: "spacing", label: "Space between beads", type: "range", min: 0, max: 1, step: 0.01, default: 0.06, unit: "mm" },
+    { key: "inset", label: "From the edge", type: "range", min: 0, max: 4, step: 0.01, default: 0.45, unit: "mm" },
+  ],
+  apply(ctx, p, region) {
+    const bead = num(p, "bead"), rb = bead / 2, hgt = num(p, "height") * rb;
+    const pitch = bead + num(p, "spacing");
+    const inset = num(p, "inset");
+    const { NU, base, baseN } = ctx;
+    const bump = (da: number, dz: number) => {
+      const r2 = (da * da + dz * dz) / (rb * rb);
+      return r2 < 1 ? hgt * Math.sqrt(1 - r2) : 0;
+    };
+    if (ctx.plate) {
+      const side = String(p.side);
+      const cum = outlineArc(ctx);
+      const L = cum[NU];
+      const count = Math.max(6, Math.round(L / pitch));
+      const step = L / count;
+      displace(ctx, region, (i, _j, k) => {
+        const nz = baseN[k * 3 + 2];
+        const face = nz > 0.35 ? "front" : nz < -0.35 ? "back" : "";
+        if (!face || (side !== "both" && side !== face)) return 0;
+        const r = Math.hypot(base[k * 3], base[k * 3 + 1]);
+        const dz = ctx.wid[i] / 2 - inset - rb - r; // across the line of beads
+        if (Math.abs(dz) > rb) return 0;
+        const sArc = cum[i];
+        const da = sArc - (Math.floor(sArc / step) + 0.5) * step;
+        return bump(da, dz) * Math.abs(nz);
+      });
+      return;
+    }
+    const rows = String(p.rows);
+    const C = TAU * (ctx.R + ctx.shape.thickness);
+    const count = Math.max(8, Math.round(C / pitch));
+    displace(ctx, region, (i, j, k) => {
+      const q = k * 3;
+      // only the outward-facing surface
+      const th = ctx.theta[i];
+      const radial = baseN[q] * Math.cos(th) + baseN[q + 1] * Math.sin(th);
+      if (radial < 0.15) return 0;
+      const z = base[q + 2];
+      const hw = ctx.wid[i] / 2;
+      const lines: number[] = [];
+      if (rows === "edges" || rows === "edges-centre" || rows === "front") lines.push(hw - inset - rb);
+      if (rows === "edges" || rows === "edges-centre" || rows === "back") lines.push(-(hw - inset - rb));
+      if (rows === "centre" || rows === "edges-centre") lines.push(0);
+      let h = 0;
+      const a = (th / TAU) * count;
+      const da = (a - Math.floor(a) - 0.5) * (C / count);
+      for (const zc of lines) h = Math.max(h, bump(da, z - zc));
+      void j;
+      return h * Math.min(1, radial * 1.6);
+    });
+  },
+};
+
 export const FILTER_ORDER = [
-  "stamp", "fluid", "melt", "twist", "wave", "crystal", "hammered", "organic", "noise", "ripple", "rope", "pattern", "glitch",
+  "stamp", "fluid", "melt", "twist", "wave", "crystal", "hammered", "organic", "noise", "ripple", "rope", "pattern", "milgrain", "glitch",
 ];
 

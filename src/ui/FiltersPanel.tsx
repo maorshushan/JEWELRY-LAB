@@ -87,7 +87,8 @@ function FilterCard({ f, index, count }: { f: FilterInstance; index: number; cou
             />
           ))}
           <button className="btn link" onClick={() => setShowRegion(!showRegion)}>
-            {showRegion ? "▾" : "▸"} Region: {Number(f.params.regionSpan) >= 359.5 ? "whole ring" : `${f.params.regionSpan}° around ${f.params.regionCenter}°`}
+            {showRegion ? "▾" : "▸"} Region: {Number(f.params.regionSpan) >= 359.5 ? "all the way round" : `${f.params.regionSpan}° around ${f.params.regionCenter}°`}
+            {!plate && f.params.regionAcross && f.params.regionAcross !== "all" ? ` · ${ACROSS_LABEL[String(f.params.regionAcross)] ?? ""}` : ""}
           </button>
           {showRegion && (
             <div className="region">
@@ -104,7 +105,12 @@ function FilterCard({ f, index, count }: { f: FilterInstance; index: number; cou
                   </button>
                 ))}
               </div>
-              {REGION_PARAMS.map((p) => (
+              {!plate && <div className="chips small">
+                {Object.entries(ACROSS_LABEL).map(([id, label]) => (
+                  <button key={id} className={"chip" + ((f.params.regionAcross ?? "all") === id ? " active" : "")} onClick={() => upd((x) => void (x.params.regionAcross = id))}>{label}</button>
+                ))}
+              </div>}
+              {REGION_PARAMS.filter((p) => !p.only || p.only === (plate ? "plate" : "band")).filter((p) => p.key !== "regionAcross" && (p.key !== "regionAcrossWidth" || (f.params.regionAcross ?? "all") !== "all")).map((p) => (
                 <ParamControl key={p.key} def={p} value={f.params[p.key] ?? (p as { default: number }).default} onChange={(v) => upd((x) => void (x.params[p.key] = v), f.id + p.key)} />
               ))}
             </div>
@@ -121,6 +127,8 @@ function FilterCard({ f, index, count }: { f: FilterInstance; index: number; cou
     </div>
   );
 }
+
+const ACROSS_LABEL: Record<string, string> = { all: "Whole width", centre: "Centre strip", edges: "Both edges", front: "Front edge", back: "Back edge" };
 
 export function FiltersPanel() {
   const filters = useStore((s) => s.design.filters);

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { PLATE_KINDS, type Design, type Inlay, type ShapeParams } from "../types";
 import { buildPlate, plateMinWall } from "./plate";
-import { FILTERS, regionWeights, type RingCtx } from "./filters";
+import { FILTERS, acrossWeights, regionWeights, type RingCtx } from "./filters";
 import { smoothstep } from "./noise";
 
 export const RESOLUTIONS = {
@@ -241,7 +241,12 @@ export function buildRing(design: Design, res: Resolution, time = 0): RingBuild 
     if (!def) continue;
     const params = { ...defaultsOf(f.type), ...f.params };
     const region = regionWeights(ctx, params);
+    // a strip across the band: narrow the mask for this filter only
+    const across = acrossWeights(ctx, params);
+    const keep = across ? mask.slice() : null;
+    if (across) for (let k = 0; k < mask.length; k++) mask[k] *= across[k % NV];
     def.apply(ctx, params, region);
+    if (keep) mask.set(keep);
     normalsDirty = true;
   }
 
@@ -418,6 +423,8 @@ export function defaultsOf(type: string) {
   for (const p of def.params) out[p.key] = p.default;
   out.regionCenter = 90;
   out.regionSpan = 360;
+  out.regionAcross = "all";
+  out.regionAcrossWidth = 0.35;
   out.regionFeather = 40;
   return out;
 }
