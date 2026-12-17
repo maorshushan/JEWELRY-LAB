@@ -113,12 +113,17 @@ function motifSDF(m: OpenworkParams["motif"], x: number, y: number, reach: numbe
  * An uploaded or chosen element (SVG, image, symbol or text) as solid metal, repeated round the
  * middle. Returns a signed distance in frame units (negative inside), or null when it has none.
  */
-function customMotif(o: OpenworkParams, flat: boolean) {
+function customMotif(o: OpenworkParams, flat: boolean, k: number) {
   const src = o.glyph === "text" ? String(o.text || "").trim() : o.glyph === "custom" ? String(o.mask || "") : String(o.glyph || "❀");
   const sdf = src ? stampSDF(src, true) : null;
   if (!sdf) return null;
   const N = Math.max(1, Math.round(o.symmetry ?? 1)), step = (Math.PI * 2) / N;
   const sz = Math.max(0.05, o.elemSize ?? 0.6), off = o.elemOffset ?? 0;
+  // thin lines (a drawing, an outline image, fine letters) grow to at least the wire's width, or
+  // they would be thinner than the mesh can hold and vanish
+  let thickest = 0;
+  for (let i = 0; i < sdf.data.length; i++) if (sdf.data[i] > thickest) thickest = sdf.data[i];
+  const grow = Math.max(0, o.wire / 2 / k - thickest * sz);
   // a kaleidoscope sets each copy off to one side of its slice, standing parallel to the middle of
   // the slice, and adds its mirror image on the other side: pairs side by side, as in a fleur
   const side = o.kaleido ? Math.min(step / 4, Math.PI / 6) : 0;
@@ -129,8 +134,8 @@ function customMotif(o: OpenworkParams, flat: boolean) {
     const lx = (x * ct + y * st) / sz, ly = (-x * st + y * ct) / sz;
     // far from the element: a lower bound on the distance is enough, and much cheaper
     const far = Math.max(Math.abs(lx), Math.abs(ly)) - 0.5;
-    if (far > 0.25) return far * sz;
-    return -sampleSDF(sdf, lx + 0.5, 0.5 - ly) * sz;
+    if (far > 0.25) return far * sz - grow;
+    return -sampleSDF(sdf, lx + 0.5, 0.5 - ly) * sz - grow;
   };
   const rot: [number, number, boolean][] = [];
   for (let i = 0; i < N; i++) {
@@ -157,7 +162,7 @@ export function openworkField(o: OpenworkParams & { flat?: boolean }) {
   const w = o.wire / 2;
   // how far the motif reaches: to the frame's inner edge, or right out when there's no frame
   const reach = o.frame === "none" ? 1 : 1 - w / k * 0.2;
-  const custom = o.motif === "custom" ? customMotif(o, !!o.flat) : null;
+  const custom = o.motif === "custom" ? customMotif(o, !!o.flat, k) : null;
   return (x: number, y: number) => {
     const u = x / sx, v = y / sy;
     const f = frameSDF(o.frame, u, v);
