@@ -119,7 +119,10 @@ function customMotif(o: OpenworkParams, flat: boolean) {
   if (!sdf) return null;
   const N = Math.max(1, Math.round(o.symmetry ?? 1)), step = (Math.PI * 2) / N;
   const sz = Math.max(0.05, o.elemSize ?? 0.6), off = o.elemOffset ?? 0;
-  const t = ((o.elemTurn ?? 0) * Math.PI) / 180, ct = Math.cos(t), st = Math.sin(t);
+  // a kaleidoscope sets each copy off to one side of its slice, standing parallel to the middle of
+  // the slice, and adds its mirror image on the other side: pairs side by side, as in a fleur
+  const side = o.kaleido ? Math.min(step / 4, Math.PI / 6) : 0;
+  const t = ((o.elemTurn ?? 0) * Math.PI) / 180 + side, ct = Math.cos(t), st = Math.sin(t);
   // one copy, pointing up from the middle (angle measured from straight up)
   const one = (x: number, y: number) => {
     y -= off;
@@ -129,17 +132,20 @@ function customMotif(o: OpenworkParams, flat: boolean) {
     if (far > 0.25) return far * sz;
     return -sampleSDF(sdf, lx + 0.5, 0.5 - ly) * sz;
   };
-  const rot = Array.from({ length: N }, (_, i) => [Math.cos(i * step), Math.sin(i * step)]);
+  const rot: [number, number, boolean][] = [];
+  for (let i = 0; i < N; i++) {
+    rot.push([Math.cos(i * step + side), Math.sin(i * step + side), false]);
+    if (o.kaleido) rot.push([Math.cos(i * step - side), Math.sin(i * step - side), true]);
+  }
   return (u: number, v0: number) => {
     // a pendant is seen with +y up; on a band the element's top points along +across
     const v = flat ? -v0 : v0;
     // the union of every copy turned round the middle (and its mirror image), so copies that are
     // bigger than their slice overlap smoothly instead of being cut along straight lines
     let d = Infinity;
-    for (const [c, sn] of rot) {
+    for (const [c, sn, mirrored] of rot) {
       const x = u * c - v * sn, y = u * sn + v * c;
-      d = Math.min(d, one(x, y));
-      if (o.kaleido) d = Math.min(d, one(-x, y));
+      d = Math.min(d, one(mirrored ? -x : x, y));
     }
     return d;
   };
