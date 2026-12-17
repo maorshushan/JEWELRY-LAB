@@ -99,26 +99,31 @@ function Floor() {
   const sweep = useMemo(() => sweepGeometry(), []);
   useEffect(() => () => sweep.dispose(), [sweep]);
   const sweepRef = useRef<THREE.Mesh>(null);
+  const floorMat = useRef<THREE.MeshStandardMaterial>(null);
+  const shadowRef = useRef<THREE.Group>(null);
   // keep the curved back wall behind the piece as the camera orbits, so there's never a horizon
-  useFrame(({ camera, controls }) => {
+  useFrame(({ camera }) => {
     if (sweepRef.current) sweepRef.current.rotation.y = sweepRotation(camera.position);
-    // the floor must never come between the camera and the piece: keep both the orbit target
-    // and the camera above it (the polar limit stops orbiting under, this also catches panning)
-    const ctl = controls as unknown as { target?: THREE.Vector3; update?: () => void } | null;
-    const minY = y + 1.5;
-    if (ctl?.target && ctl.target.y < minY) {
-      const d = minY - ctl.target.y;
-      ctl.target.y += d;
-      camera.position.y += d;
+    // orbiting under the piece: fade the floor out as the camera nears its level, so from
+    // below there's nothing between the camera and the underside of the piece
+    const f = THREE.MathUtils.smoothstep(camera.position.y - y, 0, 2.5 * k);
+    const m = floorMat.current;
+    if (m) {
+      m.opacity = f;
+      m.transparent = f < 0.999;
+      m.depthWrite = f >= 0.999;
     }
-    if (camera.position.y < minY) camera.position.y = minY;
+    if (sweepRef.current) sweepRef.current.visible = f > 0.001;
+    if (shadowRef.current) shadowRef.current.visible = f > 0.6;
   });
   return (
     <group position={[0, y, 0]}>
       <mesh ref={sweepRef} geometry={sweep} receiveShadow scale={Math.max(1, k)}>
-        <meshStandardMaterial color={env.floor} roughness={0.92} metalness={0} side={THREE.DoubleSide} />
+        <meshStandardMaterial ref={floorMat} color={env.floor} roughness={0.92} metalness={0} side={THREE.DoubleSide} />
       </mesh>
-      <ContactShadows position={[0, 0.02, 0]} scale={60 * k} far={20 * k} blur={2.2} opacity={0.65} resolution={isMobileDevice ? 256 : 512} frames={Infinity} />
+      <group ref={shadowRef}>
+        <ContactShadows position={[0, 0.02, 0]} scale={60 * k} far={20 * k} blur={2.2} opacity={0.65} resolution={isMobileDevice ? 256 : 512} frames={Infinity} />
+      </group>
     </group>
   );
 }
@@ -209,7 +214,7 @@ export function Viewer() {
         </Suspense>
         <Floor />
         <AutoFrame />
-        <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={8} maxDistance={700} maxPolarAngle={Math.PI / 2 - 0.03} autoRotate={autoRotate} autoRotateSpeed={1.2} target={[0, 0, 0]} />
+        <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={8} maxDistance={700} autoRotate={autoRotate} autoRotateSpeed={1.2} target={[0, 0, 0]} />
         <Interaction container={wrapRef} />
         {!low && <Effects />}
       </Canvas>

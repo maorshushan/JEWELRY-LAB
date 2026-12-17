@@ -110,9 +110,15 @@ export async function buildRenderScene(design: Design, envId: string, background
 
   const bounds = new THREE.Box3().setFromObject(scene);
   if (background === "studio") {
-    // a studio sweep (floor curving up into a back wall) turned to stand behind the piece: no horizon line
-    const sweepG = sweepGeometry().rotateY(sweepRotation(camPos)).translate(0, bounds.min.y - 0.02, 0);
-    add(sweepG, new THREE.MeshStandardMaterial({ color: env.floor, roughness: 0.92, metalness: 0, side: THREE.DoubleSide }), "floor");
+    // a studio sweep (floor curving up into a back wall) turned to stand behind the piece: no
+    // horizon line. Scaled up for big pieces like bracelets. From below the floor (looking at
+    // the underside) there is no floor, as in the editor: just the studio colour.
+    if (camPos.y > bounds.min.y + 0.5) {
+      const size = bounds.getSize(new THREE.Vector3());
+      const k = Math.max(1, Math.max(size.x, size.y) / 22);
+      const sweepG = sweepGeometry().scale(k, k, k).rotateY(sweepRotation(camPos)).translate(0, bounds.min.y - 0.02, 0);
+      add(sweepG, new THREE.MeshStandardMaterial({ color: env.floor, roughness: 0.92, metalness: 0, side: THREE.DoubleSide }), "floor");
+    }
     scene.background = new THREE.Color(env.background);
   } else {
     scene.background = null;
