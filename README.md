@@ -6,7 +6,7 @@ A browser-based studio for designing rings. Shape a band, stack creative filters
 
 ## Features
 
-- **Home page**: all your pieces as cards with thumbnails, collections, search, sort (recent or A–Z), and per-piece actions (rename, duplicate, move to a collection, delete). Also backup and restore, and ten starter designs to remix.
+- **Home page**: all your pieces as cards with thumbnails, collections, search, sort (recent or A–Z), and per-piece actions (rename, duplicate, download as `.jlab`, move to a collection, delete). Open `.jlab` files or restore backups (button or drag and drop), and ten starter designs to remix.
 - **New piece**: choose the type of jewelry (rings now; pendants, earrings, hoops and bracelets are on the way), a base shape or starter design, ring size, metal, name and collection. Your last choices are remembered.
 - **Base rings**: comfort, flat, D-shape, round and square wire, knife edge, concave, wide cigar, tapered solitaire, signets (small round, oval, square, large chunky, pinky), and statement shapes (bold dome, saddle). Every dimension can be edited in millimetres.
 - **Filter stack**: live and reorderable. Every filter has its own parameters that update in real time, plus an angular *region* (whole ring, top, bottom, sides…):
@@ -21,10 +21,12 @@ A browser-based studio for designing rings. Shape a band, stack creative filters
 - **Metals**: 19 alloys with real densities, 4 finishes (polished, satin, brushed, matte), and custom tints.
 - **Weight and cost**: metal weight from the exact mesh volume, a comparison across all metals, total carats, a minimum wall-thickness check, and an optional price per gram.
 - **Sizing**: a US / EU (IL) / UK / JP size chart, a guide to measuring your finger, and an on-screen ring measurer calibrated with a bank card.
-- **Rendering**: studio HDR lighting (5 presets). Gems are ray-traced through their facet planes in a shader, with dispersion, absorption and sparkle bloom.
+- **Render (path traced)**: a photo-real image of the current view, like a Blender (Cycles) render. Light bounces between metal, stones and floor; stones refract with their real index of refraction and tint with depth. Choose quality (Draft, Good, Best), size (up to 3600 px), frame (as on screen, square, 4:5, 3:2), depth of field and a studio or transparent background. The image refines progressively, and you can save the PNG at any time.
+- **JEWELRY LAB files (`.jlab`)**: download any piece as a single readable JSON file, like a `.fig` for Figma. Open it again from the home page, or drop it onto the page, on any device. See [docs/file-format.md](docs/file-format.md).
+- **Live view**: studio HDR lighting (5 presets). Gems are ray-traced through their facet planes in a shader, with dispersion, absorption and sparkle bloom.
 - **Export**:
   - 3D: STL, 3MF and OBJ (millimetres), and GLB (metres, with materials). The band is a single watertight mesh.
-  - Photo: PNG at 2K, 4K or 6K (2K and 4K on phones), rendered from the current view with the finest mesh and no selection outline.
+  - Quick photo: PNG at 2K, 4K or 6K (2K and 4K on phones), rendered from the current view with the finest mesh and no selection outline.
 - **Projects**: saved locally in the browser (IndexedDB) and organised into collections. Includes automatic thumbnails, backup and restore, share links, undo/redo and autosave. Going back to the home page saves the piece first.
 - **Mobile**: a bottom sheet, a tab bar, touch gestures, and camera framing that keeps the ring visible above the sheet.
 
@@ -60,15 +62,17 @@ src/
   styles/     design tokens (tokens.css) and shared jl- components (components.css)
   ui/         editor panels: Shape, Filters, Stones, Metal, Size, Export
   export/     STL / 3MF / OBJ / GLB writers, weight report, photo export
-  storage/    IndexedDB projects and collections, share links
+  render/     path-traced studio render (three-gpu-pathtracer)
+  storage/    IndexedDB projects and collections, share links, .jlab files
   data/       metals, gems, inlays, ring sizes, presets
 public/hdr/   studio lighting maps
 public/starters/  rendered thumbnails of the starter designs
+docs/         file-format.md: the .jlab format
 ```
 
 Design system: colours, type, spacing and components are defined as tokens in `src/styles/tokens.css` and `src/styles/components.css`. Change them there, not in individual components.
 
-Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postprocessing, zustand, three-mesh-bvh, fflate.
+Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postprocessing, zustand, three-mesh-bvh, three-gpu-pathtracer, fflate.
 
 ## Roadmap
 
@@ -84,5 +88,6 @@ Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postproces
 ### Third-party
 
 - The studio lighting HDRs in `public/hdr/` and the gem-rendering approach (tracing rays through convex facet planes) come from [Mobicat's Jewels](https://github.com/shaarmander/mobicats-jewels), MIT. See [`public/hdr/LICENSE-mobicat.txt`](public/hdr/LICENSE-mobicat.txt).
+- The path-traced render uses [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) by Garrett Johnson, MIT.
 - npm dependencies are under MIT, except `postprocessing`, which is under the Zlib license.
 - Fonts: Fraunces and Manrope, bundled via `@fontsource-variable`, under the SIL Open Font License 1.1.

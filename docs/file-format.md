@@ -1,0 +1,81 @@
+# The JEWELRY LAB file format (`.jlab`)
+
+A `.jlab` file holds one piece. It is plain UTF-8 JSON, so it can be read, diffed and
+version-controlled, and other tools can generate it. The app writes it from
+**Export → JEWELRY LAB file** or from a piece's menu on the home page. It opens it
+with **Open** on the home page, or when you drop the file onto the page.
+
+- Extension: `.jlab`
+- Media type: `application/vnd.jewelrylab+json`
+- Units: millimetres and degrees, unless a field says otherwise
+
+## Top level
+
+```json
+{
+  "format": "jewelry-lab/piece",
+  "version": 1,
+  "app": { "name": "JEWELRY LAB", "url": "https://jewelrylab.maorshushan.com" },
+  "savedAt": "2026-12-17T12:00:00.000Z",
+  "piece": {
+    "type": "ring",
+    "name": "Heart Signet",
+    "design": { "...": "see below" },
+    "thumbnail": "data:image/jpeg;base64,..."
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `format` | Always `"jewelry-lab/piece"`. This is how the app recognises the file. |
+| `version` | Format version, currently `1`. The app still opens a file from a newer version: it reads the fields it knows and ignores the rest. |
+| `savedAt` | When the file was written (ISO 8601). |
+| `piece.type` | The kind of jewelry. Only `"ring"` exists so far. |
+| `piece.name` | The piece's name. It takes precedence over `design.name`. |
+| `piece.design` | The design itself (below). |
+| `piece.thumbnail` | Optional. A small JPEG preview as a data URL. It may be `null`. |
+
+## `design`
+
+```json
+{
+  "name": "Heart Signet",
+  "shape": {
+    "profile": "signet-oval",
+    "innerDiameter": 17.3,
+    "width": 3, "thickness": 1.8,
+    "topWidth": 12.5, "topThickness": 5, "topFocus": 6,
+    "dome": 0.75, "innerComfort": 0.5, "edge": 0.4,
+    "concave": 0, "plateau": 0, "flatTop": 1.6,
+    "protectInner": true
+  },
+  "filters": [
+    { "id": "k3j9x2a1", "type": "stamp", "enabled": true,
+      "params": { "glyph": "♥", "size": 6, "depth": -0.4, "angle": 90, "regionSpan": 360 } }
+  ],
+  "stones": [
+    { "id": "p0q8w7e6", "cut": "round", "gem": "diamond", "size": 6.5,
+      "u": 0.25, "v": 0, "rotation": 0, "tilt": 0, "lift": 0,
+      "setting": "prong6", "settingMetal": null, "mirror": false }
+  ],
+  "inlays": [],
+  "metal": { "id": "y18", "finish": "polished", "customColor": null }
+}
+```
+
+- **shape**: the base band. `innerDiameter` sets the ring size (US 7 is 17.3 mm). `width` and `thickness` are measured at the bottom of the ring, and `topWidth` and `topThickness` at the top. `dome`, `innerComfort` and `edge` are profile exponents: below 1 gives a boxier profile, 1 a round one. `flatTop` shaves a signet face flat, in mm.
+- **filters**: applied in order, from top to bottom. `type` is a filter id: `stamp`, `fluid`, `melt`, `twist`, `wave`, `crystal`, `hammered`, `organic`, `noise`, `ripple`, `rope`, `pattern` or `glitch`. A filter falls back to its default for any parameter that `params` leaves out.
+  - Stamp `glyph` is a symbol character, `"text"` (which uses `params.text`), or `"custom"` (which uses `params.mask`).
+  - `mask` is a 1-bit image: `m1:<size>:<base64>`. The base64 is raw-deflated bits, row by row from the top-left, least significant bit first. A 1 means stamped.
+- **stones**: `u` is the position around the ring (0 to 1, where 0.25 is the top), and `v` is the position across the profile (−0.5 to 0.5). `size` is the girdle width in mm. `settingMetal` is `null` when the setting uses the band's metal.
+- **inlays**: channels set into the outer face. `center` and `width` are fractions of the face, and `arcCenter` and `arcSpan` are in degrees.
+- **metal**: a metal id such as `y18`, `w18`, `r18`, `pt950`, `ag925` or `ti`, a finish (`polished`, `satin`, `brushed` or `matte`), and an optional `customColor` (hex).
+
+When the app reads a file, it fills in any missing field with a default, so a hand-written file only needs the fields it cares about. Unknown fields are kept but have no effect.
+
+A JSON file that is just a `design` object, without the wrapper, also opens.
+
+## Backups are different
+
+**Backup** on the home page writes a different file (`jewelry-lab-backup-YYYY-MM-DD.json`). It holds every piece and every collection. **Open** recognises both kinds of file.

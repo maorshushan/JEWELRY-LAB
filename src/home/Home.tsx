@@ -18,6 +18,7 @@ import { metalShort } from "../data/jewelry";
 import { openPiece } from "../nav";
 import { UI } from "../ui/icons";
 import { NewPieceModal, starterThumb } from "./NewPieceModal";
+import { downloadPiece, FILE_EXT, importPieceFile } from "../storage/pieceFile";
 
 type Filter = "all" | "unsorted" | string;
 type Sort = "recent" | "name";
@@ -98,24 +99,58 @@ export function Home() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
-  const restore = async (f: File) => {
+  /** Open a .jlab piece (adds it and opens it), or restore a backup file. */
+  const openFile = async (f: File) => {
     try {
-      const n = await importBackup(await f.text());
-      setNote(`Restored ${n} ${n === 1 ? "piece" : "pieces"}.`);
-      reload();
+      const text = await f.text();
+      let data: { app?: string } | null = null;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Error(`“${f.name}” isn't a JEWELRY LAB file.`);
+      }
+      if (data?.app === "ring-studio") {
+        const n = await importBackup(text);
+        setNote(`Restored ${n} ${n === 1 ? "piece" : "pieces"}.`);
+        reload();
+        return;
+      }
+      const p = await importPieceFile(f, currentColl?.id ?? null);
+      openPiece(p);
     } catch (err) {
-      setNote(err instanceof Error ? err.message : "That file isn't a JEWELRY LAB backup.");
+      setNote(err instanceof Error ? err.message : `“${f.name}” couldn't be opened.`);
     }
   };
+  const [dropping, setDropping] = useState(false);
 
   return (
-    <div className="home">
+    <div
+      className={"home" + (dropping ? " home--drop" : "")}
+      onDragOver={(e) => {
+        if (![...e.dataTransfer.types].includes("Files")) return;
+        e.preventDefault();
+        setDropping(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDropping(false);
+        const f = e.dataTransfer.files?.[0];
+        if (f) openFile(f);
+      }}
+    >
       <header className="home-bar">
         <div className="jl-wordmark">JEWELRY LAB<small>by Maor Shushan</small></div>
         <div className="home-bar__actions">
           <button className="jl-btn jl-btn--ghost hide-sm" onClick={backup} disabled={!all.length} title="Download all pieces as a file">{UI.download()}Backup</button>
-          <button className="jl-btn jl-btn--ghost hide-sm" onClick={() => fileRef.current?.click()} title="Restore pieces from a backup file">{UI.upload()}Restore</button>
-          <input ref={fileRef} type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && restore(e.target.files[0])} />
+          <button className="jl-btn jl-btn--ghost" onClick={() => fileRef.current?.click()} title={`Open a ${FILE_EXT} file or restore a backup`}>{UI.upload()}<span className="hide-sm">Open</span></button>
+          <input ref={fileRef} type="file" accept={`${FILE_EXT},application/json,.json`} hidden onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) openFile(f);
+          }} />
           <button className="jl-btn jl-btn--primary" onClick={() => setShowNew({})}>{UI.plus()}New piece</button>
         </div>
       </header>
@@ -128,7 +163,7 @@ export function Home() {
               <p className="home-lead">Shape a band, stack filters like liquid metal or crystal facets, set stones, and export a model ready for printing or casting. Everything stays in this browser.</p>
               <div className="home-hero__cta">
                 <button className="jl-btn jl-btn--primary jl-btn--lg" onClick={() => setShowNew({})}>{UI.plus()}New piece</button>
-                <button className="jl-btn jl-btn--lg" onClick={() => fileRef.current?.click()}>{UI.upload()}Restore a backup</button>
+                <button className="jl-btn jl-btn--lg" onClick={() => fileRef.current?.click()}>{UI.upload()}Open a file</button>
               </div>
             </div>
             <div className="home-hero__art">
@@ -255,6 +290,7 @@ export function Home() {
                             setMenu(null);
                             reload();
                           }}>Duplicate</button>
+                          <button role="menuitem" onClick={() => { downloadPiece(p.design, p.thumbnail); setMenu(null); }}>Download {FILE_EXT} file</button>
                           <label className="home-menu__move">
                             <span>Move to</span>
                             <select className="jl-select" id={"move-" + p.id} value={p.collectionId ?? ""} onChange={async (e) => {
@@ -310,7 +346,7 @@ export function Home() {
 
       <footer className="home-foot">
         <span>JEWELRY LAB · by Maor Shushan</span>
-        <span>Your pieces are stored in this browser only. Use Backup to keep a copy.</span>
+        <span>Your pieces are stored in this browser only. Use Backup, or download a piece as a {FILE_EXT} file, to keep a copy.</span>
         <a href="https://github.com/maorshushan/jewelry-lab" target="_blank" rel="noreferrer">Source on GitHub</a>
       </footer>
 

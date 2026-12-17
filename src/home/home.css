@@ -126,3 +126,10 @@
   .jl-modal__foot { justify-content: flex-end; }
   .jl-input, .jl-select { font-size: 16px; }
 }
+
+/* dropping a .jlab file on the home page */
+.home--drop::after {
+  content: "Drop to open"; position: fixed; inset: 12px; z-index: 60; display: grid; place-items: center;
+  border: 2px dashed var(--accent); border-radius: var(--radius-lg); background: rgba(243, 234, 217, .82);
+  font: 560 24px/1 var(--font-display); color: var(--accent); pointer-events: none;
+}

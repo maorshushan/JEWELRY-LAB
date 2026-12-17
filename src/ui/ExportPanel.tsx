@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { isMobileDevice, useStore } from "../store";
 import { metalById } from "../data/materials";
-import { export3MF, exportGLB, exportOBJ, exportSTL, savePhoto, weightReport } from "../export/exporters";
+import { export3MF, exportGLB, exportOBJ, exportSTL, savePhoto, thumbnail, weightReport } from "../export/exporters";
 import { Section, Toggle } from "./controls";
+import { UI } from "./icons";
+import { RenderModal } from "./RenderModal";
+import { downloadPiece, FILE_EXT } from "../storage/pieceFile";
+import { useRuntime } from "../runtime";
 import { shareLink } from "../storage/share";
 
 function useDebounced<T>(value: T, ms: number) {
@@ -88,7 +92,13 @@ export function ExportPanel() {
         {busy && <p className="hint">Building high-resolution {busy.toUpperCase()}…</p>}
         <p className="hint">Exports are in millimetres (GLB is in metres). The band is one closed, watertight mesh. Prongs and bezels are separate closed parts that overlap the band. Slicers merge them automatically; for casting, union them in your CAD tool.</p>
       </Section>
-      <Section title="Photo">
+      <Section title="JEWELRY LAB file">
+        <PieceFileTool />
+      </Section>
+      <Section title="Render">
+        <RenderTool />
+      </Section>
+      <Section title="Quick photo">
         <PhotoTool name={design.name} />
       </Section>
       <Section title="Share">
@@ -130,6 +140,29 @@ const PHOTO_SIZES = [
   { px: 4096, label: "4K", note: "print & web" },
   { px: 6144, label: "6K", note: "large print" },
 ].filter((s) => !isMobileDevice || s.px <= 4096);
+
+function PieceFileTool() {
+  return (
+    <>
+      <button className="btn" onClick={() => {
+        const gl = useRuntime.getState().gl;
+        downloadPiece(useStore.getState().design, gl ? thumbnail(gl) : null);
+      }}>{UI.download()} Download {FILE_EXT} file</button>
+      <p className="hint">The whole piece in one file (readable JSON), like a .fig for Figma. Keep it, send it, or open it later from the home page, on any device. Drag it onto the home page to open it.</p>
+    </>
+  );
+}
+
+function RenderTool() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="jl-btn jl-btn--primary render-open" onClick={() => setOpen(true)}>{UI.camera()} Open render</button>
+      <p className="hint">A path-traced, photo-real image like a Blender render: real reflections, light bouncing between metal and stones, refraction in the gems and optional depth of field. It refines over a minute or so; save the PNG when it looks right.</p>
+      {open && <RenderModal onClose={() => setOpen(false)} />}
+    </>
+  );
+}
 
 function PhotoTool({ name }: { name: string }) {
   const [busy, setBusy] = useState<number | null>(null);

@@ -16,6 +16,7 @@ export interface ExportParts {
   build: RingBuild;
   ring: THREE.BufferGeometry;
   settings: THREE.BufferGeometry[]; // already in ring space (mm)
+  settingMetals: (string | null)[]; // per setting: its own metal id, or null for the band's metal
   stones: { geometry: THREE.BufferGeometry; gem: string; color?: string }[];
   inlays: { geometry: THREE.BufferGeometry; material: string; color?: string }[];
 }
@@ -27,12 +28,16 @@ export function buildParts(design: Design, res: Resolution = "export"): ExportPa
   ring.setAttribute("normal", new THREE.BufferAttribute(build.normals, 3));
   ring.setIndex(new THREE.BufferAttribute(build.index, 1));
   const settings: THREE.BufferGeometry[] = [];
+  const settingMetals: (string | null)[] = [];
   const stones: ExportParts["stones"] = [];
   for (const s of design.stones) {
     for (const twin of s.mirror ? [false, true] : [false]) {
       const m = stoneMatrix(build, s, twin);
       const set = buildSetting(s);
-      if (set) settings.push(set.applyMatrix4(m));
+      if (set) {
+        settings.push(set.applyMatrix4(m));
+        settingMetals.push(s.settingMetal ?? null);
+      }
       const cut = getCut(s.cut);
       const g = cut.geometry.clone();
       g.scale(s.size, s.size, s.size);
@@ -48,7 +53,7 @@ export function buildParts(design: Design, res: Resolution = "export"): ExportPa
     g.setIndex(new THREE.BufferAttribute(im.index, 1));
     return { geometry: g, material: im.inlay.material, color: im.inlay.color };
   });
-  return { build, ring, settings, stones, inlays };
+  return { build, ring, settings, settingMetals, stones, inlays };
 }
 
 const vol = (g: THREE.BufferGeometry) => Math.abs(meshVolume(g.attributes.position.array, g.index ? g.index.array : null));
