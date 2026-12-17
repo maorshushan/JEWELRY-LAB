@@ -65,7 +65,7 @@ export function exportBackup(projects: Project[], collections: Collection[]) {
 
 export async function importBackup(text: string) {
   const data = JSON.parse(text);
-  if (data.app !== "ring-studio") throw new Error("Not a Ring Studio backup");
+  if (data.app !== "ring-studio") throw new Error("Not a Jewelry Lab backup");
   for (const c of data.collections ?? []) await putCollection(c);
   for (const p of data.projects ?? []) await putProject(p);
   return (data.projects ?? []).length as number;
