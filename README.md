@@ -35,7 +35,10 @@ A browser-based studio for designing rings, bracelets, earrings and pendants. Sh
 - **Metals**: 19 alloys with real densities, 4 finishes (polished, satin, brushed, matte), and custom tints.
 - **Weight and cost**: metal weight from the exact mesh volume, a comparison across all metals, total carats, a minimum wall-thickness check, and an optional price per gram.
 - **Sizing**: a US / EU (IL) / UK / JP size chart, a guide to measuring your finger, and an on-screen ring measurer calibrated with a bank card. On phones the card stands upright, so it fits the screen.
-- **Render (path traced)**: a photo-real image of the current view, like a Blender (Cycles) render. Light bounces between metal, stones and floor; stones refract with their real index of refraction and tint with depth. Choose quality (Draft, Good, Best), size (up to 3600 px), frame (as on screen, square, 4:5, 3:2), depth of field and a studio or transparent background. The image refines progressively, and you can save the PNG at any time.
+- **Render (path traced)**: a photo-real image of the current view, like a Blender (Cycles) render. Light bounces between metal, stones and floor; stones refract with their real index of refraction and tint with depth. Soft white light panels above and behind the camera give the stones bright reflections, as a jeweller's lightbox does. Choose quality (Draft, Good, Best), size (up to 3600 px), frame (as on screen, square, 4:5, 3:2), depth of field and a studio or transparent background. The image refines progressively, and you can save the PNG at any time.
+- **See it for real (AR)**, the cube button on the view:
+  - *Try it on*: the camera tracks your hand or face live and puts the piece on you, at its real size. A ring sits on your ring finger, with the band going behind the finger. A bracelet sits on your wrist. Earrings and hoops hang from both ear lobes and hide when you turn your head away. Switch between the front and back cameras, and save a photo. Tracking runs on your device; the camera picture never leaves it.
+  - *See it in your room*: place the piece on a table or the floor at its real size, 5× or 20× (as a sculpture), and walk around it. This uses Quick Look on iPhone and iPad, and WebXR in Chrome on Android.
 - **JEWELRY LAB files (`.jlab`)**: download any piece as a single readable JSON file, like a `.fig` for Figma. Open it again from the home page, or drop it onto the page, on any device. See [docs/file-format.md](docs/file-format.md).
 - **Studio panel** (the sun button on the view): lighting and camera, apart from the design tabs. Light: 5 setups, light angle (turns the lights around the piece to move the reflections), brightness and sparkle glow. Camera: Front, ¾, Side, Top, Back and Below views with a smooth move, orbit, height and zoom sliders that follow the view as you drag it, lenses from 18 to 200 mm (wide, normal, portrait, macro) that keep the piece the same size, Fit, and the turntable. Lighting settings are remembered, and renders and photos use them.
 - **Live view**: studio HDR lighting (5 presets) on a photo-studio sweep: the floor curves up into a back wall that turns with the camera, so there is never a horizon line. Orbit below the floor to see the underside of the piece: the floor and its shadow fade away. Gems are ray-traced through their facet planes in a shader, with dispersion, absorption and sparkle bloom.
@@ -48,7 +51,7 @@ A browser-based studio for designing rings, bracelets, earrings and pendants. Sh
 
 ## Privacy
 
-Everything runs on your device. Designs are stored in your browser's local storage and IndexedDB. Share links carry the design compressed inside the URL itself. There is no server and no tracking.
+Everything runs on your device. Designs are stored in your browser's local storage and IndexedDB. Share links carry the design compressed inside the URL itself. AR try-on reads the camera on your device only: hand and face tracking run in the browser, and nothing is uploaded. There is no server and no tracking.
 
 ## Getting started
 
@@ -79,9 +82,11 @@ src/
   ui/         editor panels: Shape, Filters, Stones, Metal, Size, Export
   export/     STL / 3MF / OBJ / GLB writers, weight report, photo export
   render/     path-traced studio render (three-gpu-pathtracer)
+  ar/         AR: try-on with hand and face tracking, and placing the piece in your room (WebXR, Quick Look)
   storage/    IndexedDB projects and collections, share links, .jlab files
   data/       metals, gems, inlays, ring sizes, presets
 public/hdr/   studio lighting maps
+public/models/  hand and face tracking models for AR try-on
 public/icons/ app icons and favicons (temporary JL monogram)
 public/starters/  rendered thumbnails of the starter designs
 docs/         file-format.md: the .jlab format
@@ -89,7 +94,7 @@ docs/         file-format.md: the .jlab format
 
 Design system: colours, type, spacing and components are defined as tokens in `src/styles/tokens.css` and `src/styles/components.css`. Change them there, not in individual components.
 
-Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postprocessing, zustand, three-mesh-bvh, three-gpu-pathtracer, fflate, vite-plugin-pwa (Workbox).
+Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postprocessing, zustand, three-mesh-bvh, three-gpu-pathtracer, MediaPipe Tasks Vision, fflate, vite-plugin-pwa (Workbox).
 
 ## Roadmap
 
@@ -106,5 +111,6 @@ Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postproces
 
 - The studio lighting HDRs in `public/hdr/` and the gem-rendering approach (tracing rays through convex facet planes) come from [Mobicat's Jewels](https://github.com/shaarmander/mobicats-jewels), MIT. See [`public/hdr/LICENSE-mobicat.txt`](public/hdr/LICENSE-mobicat.txt).
 - The path-traced render uses [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) by Garrett Johnson, MIT.
-- npm dependencies are under MIT, except `postprocessing`, which is under the Zlib license.
+- AR try-on uses [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) (`@mediapipe/tasks-vision`) by Google, Apache License 2.0. The hand and face landmark models in `public/models/` come from MediaPipe under the same license. See [`public/models/LICENSE-mediapipe.txt`](public/models/LICENSE-mediapipe.txt).
+- npm dependencies are under MIT, except `postprocessing` (Zlib license) and `@mediapipe/tasks-vision` (Apache License 2.0).
 - Fonts: Fraunces and Manrope, bundled via `@fontsource-variable`, under the SIL Open Font License 1.1.

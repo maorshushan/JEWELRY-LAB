@@ -151,18 +151,20 @@ export function exportOBJ(design: Design, withStones: boolean) {
   download("# JEWELRY LAB export, units: millimetres\n" + text, safeName(design) + ".obj", "text/plain");
 }
 
-export async function exportGLB(design: Design) {
-  const parts = buildParts(design, "high");
+/** The piece as a three.js group with simple real-time materials, in mm (for glTF, USDZ and AR). */
+export function showGroup(design: Design, res: Resolution = "high") {
+  const parts = buildParts(design, res);
   const group = new THREE.Group();
   group.name = design.name;
-  group.scale.setScalar(0.001); // glTF uses metres
   const metal = metalById(design.metal.id);
   const metalMat = new THREE.MeshStandardMaterial({ color: design.metal.customColor ?? metal.color, metalness: 1, roughness: design.metal.finish === "polished" ? 0.08 : 0.35 });
   const ring = new THREE.Mesh(parts.ring, metalMat);
   ring.name = "band";
   group.add(ring);
   parts.settings.forEach((g, i) => {
-    const m = new THREE.Mesh(g, metalMat);
+    const id = parts.settingMetals[i];
+    const mat = id ? new THREE.MeshStandardMaterial({ color: metalById(id).color, metalness: 1, roughness: 0.1 }) : metalMat;
+    const m = new THREE.Mesh(g, mat);
     m.name = "setting_" + i;
     group.add(m);
   });
@@ -183,8 +185,29 @@ export async function exportGLB(design: Design) {
     m.name = "inlay_" + i;
     group.add(m);
   });
+  return group;
+}
+
+export async function exportGLB(design: Design) {
+  const group = showGroup(design, "high");
+  group.scale.setScalar(0.001); // glTF uses metres
   const out = await new GLTFExporter().parseAsync(group, { binary: true });
   download(out as ArrayBuffer, safeName(design) + ".glb", "model/gltf-binary");
+}
+
+/** USDZ in metres, at real size, for AR Quick Look on iPhone and iPad. */
+export async function usdzBlob(design: Design, zoom = 1) {
+  const { USDZExporter } = await import("three/examples/jsm/exporters/USDZExporter.js");
+  const group = showGroup(design, "mobile");
+  // stand it upright on the floor/table the way it sits in the editor
+  const holder = new THREE.Group();
+  holder.add(group);
+  group.scale.setScalar(0.001 * zoom);
+  holder.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(holder);
+  group.position.y -= box.min.y;
+  const data = await new USDZExporter().parseAsync(holder);
+  return new Blob([data as BlobPart], { type: "model/vnd.usdz+zip" });
 }
 
 /** 3MF (zip + XML), units mm. One object per closed shell. */

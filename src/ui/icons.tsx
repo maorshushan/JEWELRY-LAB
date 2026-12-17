@@ -39,6 +39,7 @@ export const UI = {
   search: () => S(<><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></>),
   close: () => S(<path d="M6 6l12 12M18 6 6 18" />),
   camera: () => S(<><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>),
+  ar: () => S(<><path d="M12 3 4 7.5v9L12 21l8-4.5v-9z" /><path d="M4 7.5 12 12l8-4.5M12 12v9" /></>),
   rotate: () => S(<><path d="M20 12a8 8 0 1 1-2.3-5.7" /><path d="M20 4v4h-4" /></>),
   download: () => S(<><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" /><path d="M5 19h14" /></>),
   upload: () => S(<><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5" /><path d="M5 19h14" /></>),

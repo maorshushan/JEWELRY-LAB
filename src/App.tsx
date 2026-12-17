@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { InstallPrompt } from "./ui/InstallPrompt";
 import { Viewer } from "./scene/Viewer";
 import { StudioPanel } from "./ui/StudioPanel";
+const ARModal = lazy(() => import("./ar/ARModal").then((m) => ({ default: m.ARModal })));
 import { useStore, type Tab } from "./store";
 import { ShapePanel } from "./ui/ShapePanel";
 import { FiltersPanel } from "./ui/FiltersPanel";
@@ -94,6 +95,7 @@ function useAutoThumbnail(projectId: string | null) {
 function Editor() {
   const ui = useStore((s) => s.ui);
   const design = useStore((s) => s.design);
+  const [showAR, setShowAR] = useState(false);
   const fitProblem = useMemo(() => (isPlateKind(kindOf(design)) ? fittingProblem(design.shape) : null), [design]);
   const dirty = useStore((s) => s.dirty);
   const canUndo = useStore((s) => s.past.length > 0);
@@ -182,7 +184,9 @@ function Editor() {
             {ui.placing && <span className="pill glass accent">Tap the ring to place a stone · <button className="link" onClick={() => useStore.getState().setUI({ placing: false })}>Done</button></span>}
           </div>
           <StudioPanel />
+          {showAR && <Suspense fallback={null}><ARModal onClose={() => setShowAR(false)} /></Suspense>}
           <div className="stage-overlay bottom">
+            <button className="fab" title="AR: try it on, or see it in your room" aria-label="AR: try it on, or see it in your room" onClick={() => setShowAR(true)}>{UI.ar()}</button>
             <button className={"fab" + (ui.studio ? " active" : "")} title="Studio: lighting and camera" aria-label="Studio: lighting and camera" aria-pressed={!!ui.studio} onClick={() => useStore.getState().setUI({ studio: ui.studio ? false : "light" })}>{UI.studio()}</button>
             <button className={"fab" + (ui.autoRotate ? " active" : "")} title="Turntable" aria-label="Turntable" onClick={() => useStore.getState().setUI({ autoRotate: !ui.autoRotate })}>{UI.rotate()}</button>
           </div>

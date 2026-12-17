@@ -46,6 +46,12 @@ export default defineConfig({
             handler: 'CacheFirst',
             options: { cacheName: 'jl-hdr', expiration: { maxEntries: 12 } },
           },
+          {
+            // AR try-on: hand and face tracking models and their runtime, fetched only when used
+            urlPattern: ({ url }) => url.pathname.includes('/models/') || url.pathname.endsWith('.wasm'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'jl-ar', expiration: { maxEntries: 8 } },
+          },
         ],
       },
     }),
