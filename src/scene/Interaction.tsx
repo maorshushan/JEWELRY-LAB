@@ -2,6 +2,7 @@ import { useThree } from "@react-three/fiber";
 import { useEffect, type RefObject } from "react";
 import * as THREE from "three";
 import { hitToUV, nearestUVToRay, sampleSurface } from "../geometry/ring";
+import { snapStone } from "../geometry/snap";
 import { makeStone } from "../data/presets";
 import { useStore } from "../store";
 import { stoneMeshes, useRuntime } from "../runtime";
@@ -61,8 +62,19 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
       if (!drag || !pending) return;
       setRayXY(pending.x - drag.ox, pending.y - drag.oy);
       pending = null;
-      const t = dragTarget(drag);
+      let t = dragTarget(drag);
       if (!t) return;
+      const st0 = useStore.getState();
+      const build = useRuntime.getState().build;
+      if (build && st0.ui.snap) {
+        // pull onto rows/columns; the threshold grows with the piece so it feels the same on a cuff
+        const p = build.positions;
+        let r = 0;
+        for (let i = 0; i < p.length; i += 300) r = Math.max(r, Math.hypot(p[i], p[i + 1]));
+        const snapped = snapStone(build, st0.design.stones, drag.id, t.u, t.v, Math.max(0.45, r * 0.045));
+        t = { u: snapped.u, v: snapped.v };
+        useRuntime.getState().set({ snapGuides: snapped.guides.u === null && snapped.guides.v === null ? null : snapped.guides });
+      }
       drag.u = t.u;
       drag.v = t.v;
       const { id, twin, key } = drag;
@@ -182,6 +194,7 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
       if (drag && e.pointerId === drag.pointer) {
         if (pending) applyDrag();
         drag = null;
+        useRuntime.getState().set({ snapGuides: null });
         setControls(true);
         el.style.cursor = "";
         return;

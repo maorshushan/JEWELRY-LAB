@@ -63,13 +63,13 @@ export const BASE_BRACELETS: BasePreset[] = [
 
 const HOOP = { gapAt: 90, post: 0.8, protectInner: false };
 export const BASE_HOOPS: BasePreset[] = [
-  { id: "hoop", name: "Classic hoop", group: "Hoops", kind: "hoops", shape: { innerDiameter: 20, gap: 1.2, width: 2, topWidth: 2, thickness: 2, topThickness: 2, ...ROUND_WIRE, ...HOOP } },
-  { id: "hoop-tube", name: "Tube hoop", group: "Hoops", kind: "hoops", shape: { innerDiameter: 24, gap: 1.4, width: 3.5, topWidth: 3.5, thickness: 3.5, topThickness: 3.5, ...ROUND_WIRE, ...HOOP } },
-  { id: "hoop-flat", name: "Flat hoop", group: "Hoops", kind: "hoops", shape: { innerDiameter: 28, gap: 1.2, width: 4.5, topWidth: 4.5, thickness: 1.4, topThickness: 1.4, dome: 0.3, innerComfort: 0.4, edge: 0.3, ...HOOP } },
-  { id: "hoop-large", name: "Large thin hoop", group: "Hoops", kind: "hoops", shape: { innerDiameter: 45, gap: 1.2, width: 1.6, topWidth: 1.6, thickness: 1.6, topThickness: 1.6, ...ROUND_WIRE, ...HOOP } },
-  { id: "hoop-graduated", name: "Graduated hoop", group: "Hoops", kind: "hoops", shape: { innerDiameter: 22, gap: 1.2, width: 4.4, topWidth: 1.8, thickness: 4.4, topThickness: 1.8, topFocus: 1.3, ...ROUND_WIRE, ...HOOP } },
-  { id: "huggie", name: "Huggie", group: "Huggies", kind: "hoops", shape: { innerDiameter: 9, gap: 1.2, width: 3, topWidth: 3, thickness: 2.4, topThickness: 2.4, dome: 0.95, innerComfort: 0.2, edge: 0.5, ...HOOP } },
-  { id: "huggie-wide", name: "Wide huggie", group: "Huggies", kind: "hoops", shape: { innerDiameter: 10, gap: 1.2, width: 5, topWidth: 5, thickness: 2.2, topThickness: 2.2, dome: 0.6, innerComfort: 0.3, edge: 0.35, ...HOOP } },
+  { id: "hoop", name: "Classic hoop", group: "Hoops", kind: "hoops", shape: { innerDiameter: 20, gap: 2.8, width: 2, topWidth: 2, thickness: 2, topThickness: 2, ...ROUND_WIRE, ...HOOP } },
+  { id: "hoop-tube", name: "Tube hoop", group: "Hoops", kind: "hoops", shape: { innerDiameter: 24, gap: 3.2, width: 3.5, topWidth: 3.5, thickness: 3.5, topThickness: 3.5, ...ROUND_WIRE, ...HOOP } },
+  { id: "hoop-flat", name: "Flat hoop", group: "Hoops", kind: "hoops", shape: { innerDiameter: 28, gap: 3, width: 4.5, topWidth: 4.5, thickness: 1.4, topThickness: 1.4, dome: 0.3, innerComfort: 0.4, edge: 0.3, ...HOOP } },
+  { id: "hoop-large", name: "Large thin hoop", group: "Hoops", kind: "hoops", shape: { innerDiameter: 45, gap: 2.6, width: 1.6, topWidth: 1.6, thickness: 1.6, topThickness: 1.6, ...ROUND_WIRE, ...HOOP } },
+  { id: "hoop-graduated", name: "Graduated hoop", group: "Hoops", kind: "hoops", shape: { innerDiameter: 22, gap: 2.8, width: 4.4, topWidth: 1.8, thickness: 4.4, topThickness: 1.8, topFocus: 1.3, ...ROUND_WIRE, ...HOOP } },
+  { id: "huggie", name: "Huggie", group: "Huggies", kind: "hoops", shape: { innerDiameter: 9, gap: 2.4, width: 3, topWidth: 3, thickness: 2.4, topThickness: 2.4, dome: 0.95, innerComfort: 0.2, edge: 0.5, ...HOOP } },
+  { id: "huggie-wide", name: "Wide huggie", group: "Huggies", kind: "hoops", shape: { innerDiameter: 10, gap: 2.6, width: 5, topWidth: 5, thickness: 2.2, topThickness: 2.2, dome: 0.6, innerComfort: 0.3, edge: 0.35, ...HOOP } },
 ];
 
 export const ALL_BASES = [...BASE_RINGS, ...BASE_BRACELETS, ...BASE_HOOPS];

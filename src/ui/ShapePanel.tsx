@@ -87,7 +87,7 @@ export function ShapePanel() {
           <Slider label="Inside diameter" value={shape.innerDiameter} min={info.range[0]} max={info.range[1]} step={info.range[2]} unit="mm" onChange={(v) => set("innerDiameter", v)} />
           <Slider label="Oval" value={shape.oval ?? 1} min={1} max={1.6} step={0.01} onChange={(v) => set("oval", v)} hint="Stretch the hoop into an oval drop" />
           <Slider label="Ear post" value={shape.post ?? 0.8} min={0.6} max={1.2} step={0.05} unit="mm" onChange={(v) => set("post", v)} hint="Standard ear wire is 0.8 mm (20 gauge)" />
-          <Slider label="Opening" value={shape.gap ?? 1.2} min={0.6} max={4} step={0.05} unit="mm" onChange={(v) => set("gap", v)} hint="Where the post clicks into the hoop" />
+          <Slider label="Opening" value={shape.gap ?? 2.8} min={1} max={8} step={0.1} unit="mm" onChange={(v) => set("gap", v)} hint="Where the post clicks into the hoop" />
           <p className="hint">Hoops are made as a pair: weight and price cover both earrings.</p>
         </Section>
       )}

@@ -133,7 +133,8 @@ export function girdleHeight(stone: Stone, cut: CutGeom) {
     case "bezel":
       return pav * 0.8 + stone.lift + 0.1;
     case "flush":
-      return -crown * 0.8 + stone.lift;
+      // gypsy setting: the girdle sits just under the surface, so almost the whole crown shows
+      return -Math.min(0.1, crown * 0.2) + stone.lift;
     default:
       return pav * 0.45 + stone.lift;
   }
@@ -198,8 +199,9 @@ export function buildSetting(stone: Stone): THREE.BufferGeometry | null {
     const t = THREE.MathUtils.clamp(w * 0.07, 0.4, 0.9);
     parts.push(outlineWall(outline, 1.015, t, -0.6, gy + crown * 0.38, t * 0.35));
   } else if (stone.setting === "flush") {
-    const t = THREE.MathUtils.clamp(w * 0.06, 0.25, 0.6);
-    parts.push(outlineWall(outline, 1.0, t, gy - 0.6, Math.max(gy + crown * 0.45, 0.12), t * 0.4));
+    // a gypsy setting is a thin burnished lip over the girdle, not a collar
+    const t = THREE.MathUtils.clamp(w * 0.03, 0.1, 0.25);
+    parts.push(outlineWall(outline, 0.995, t, gy - 0.6, Math.max(gy + crown * 0.15, 0.03), w * 0.02 + 0.03));
   }
   if (stone.cut === "pearl" && stone.setting !== "none") {
     // peg cup

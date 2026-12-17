@@ -9,7 +9,7 @@ import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from "three-
 import { isMobileDevice, useStore } from "../store";
 import { ENVS, useRuntime } from "../runtime";
 import { RingModel } from "./RingModel";
-import { PreviewStones, Stones } from "./Stones";
+import { PreviewStones, SnapGuideLines, Stones } from "./Stones";
 import { Interaction } from "./Interaction";
 import { loadHDR } from "./hdr";
 import { sweepGeometry, sweepRotation } from "./sweep";
@@ -205,6 +205,7 @@ export function Viewer() {
           <RingModel />
           <Stones />
           <PreviewStones />
+          <SnapGuideLines />
         </Suspense>
         <Floor />
         <AutoFrame />

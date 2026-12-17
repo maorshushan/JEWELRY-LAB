@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { create } from "zustand";
 import type { RingBuild } from "./geometry/ring";
 import type { Stone } from "./types";
+import type { SnapGuides } from "./geometry/snap";
 
 // Non-serialisable runtime objects shared between the scene and the UI.
 interface Runtime {
@@ -17,6 +18,8 @@ interface Runtime {
   dpr: number;
   /** stones a tool (pavé row, scatter) would add, shown as see-through ghosts until added */
   previewStones: Stone[] | null;
+  /** guide lines to draw while a dragged stone is snapped */
+  snapGuides: SnapGuides | null;
   set(p: Partial<Omit<Runtime, "set">>): void;
 }
 
@@ -32,6 +35,7 @@ export const useRuntime = create<Runtime>((set) => ({
   setDpr: null,
   dpr: 1,
   previewStones: null,
+  snapGuides: null,
   set: (p) => set(p),
 }));
 
@@ -59,3 +63,5 @@ export const ENVS: EnvPreset[] = [
 if (import.meta.env.DEV && typeof window !== "undefined") {
   (window as unknown as Record<string, unknown>).__rs = { stoneMeshes, useRuntime };
 }
+
+if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__runtime = useRuntime;

@@ -171,3 +171,44 @@ function PreviewStone({ stone, build, material }: { stone: Stone; build: RingBui
     </group>
   );
 }
+
+/** Thin gold lines on the band showing the row and/or column a dragged stone has snapped to. */
+export function SnapGuideLines() {
+  const guides = useRuntime((s) => s.snapGuides);
+  const build = useRuntime((s) => s.build);
+  const geoms = useMemo(() => {
+    if (!guides || !build) return [];
+    const lift = 0.04;
+    const line = (pts: THREE.Vector3[]) => new THREE.BufferGeometry().setFromPoints(pts);
+    const out: THREE.BufferGeometry[] = [];
+    const at = (u: number, v: number) => {
+      const { pos, nrm } = sampleSurface(build, u, v);
+      return pos.addScaledVector(nrm, lift);
+    };
+    if (guides.v !== null) {
+      const pts: THREE.Vector3[] = [];
+      const n = 360;
+      for (let k = 0; k <= n; k++) pts.push(at(k / n, guides.v));
+      out.push(line(pts));
+    }
+    if (guides.u !== null) {
+      // across the outside of the band only
+      const pts: THREE.Vector3[] = [];
+      for (let k = 0; k <= 60; k++) pts.push(at(guides.u, -0.22 + (0.44 * k) / 60));
+      out.push(line(pts));
+    }
+    return out;
+  }, [guides, build]);
+  useEffect(() => () => geoms.forEach((g) => g.dispose()), [geoms]);
+  const material = useMemo(() => new THREE.LineBasicMaterial({ color: "#d9a93c", transparent: true, opacity: 0.95, depthTest: false, toneMapped: false }), []);
+  useEffect(() => () => material.dispose(), [material]);
+  return (
+    <group renderOrder={20}>
+      {geoms.map((g, k) => {
+        const l = new THREE.Line(g, material);
+        l.renderOrder = 20;
+        return <primitive key={k + ":" + g.id} object={l} />;
+      })}
+    </group>
+  );
+}

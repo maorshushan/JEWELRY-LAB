@@ -17,6 +17,7 @@ export interface UIState {
   showMeasure: boolean;
   quality: "auto" | "low" | "high";
   sparkle: number;
+  snap: boolean; // dragged stones snap to rows, columns and the centre line
 }
 
 export type View = "home" | "editor";
@@ -91,6 +92,7 @@ export const useStore = create<Store>((set, get) => ({
     showMeasure: false,
     quality: "auto",
     sparkle: 1,
+    snap: typeof localStorage === "undefined" || localStorage.getItem("jl.snap") !== "0",
   },
   mutate(fn, key) {
     const { design, past, lastKey, lastTime } = get();

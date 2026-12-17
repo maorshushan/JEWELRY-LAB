@@ -199,6 +199,7 @@ export function StonesPanel() {
   const stones = useStore((s) => s.design.stones);
   const selected = useStore((s) => s.selectedStone);
   const placing = useStore((s) => s.ui.placing);
+  const snap = useStore((s) => s.ui.snap);
   const mutate = useStore((s) => s.mutate);
   const stone = stones.find((s) => s.id === selected);
   return (
@@ -214,6 +215,14 @@ export function StonesPanel() {
         </button>
       </div>
       <p className="hint">Drag any stone on the ring to move it. Drag empty space to orbit the view, and pinch or scroll to zoom.</p>
+      <Toggle
+        label="Snap stones into line"
+        value={snap}
+        onChange={(v) => {
+          localStorage.setItem("jl.snap", v ? "1" : "0");
+          useStore.getState().setUI({ snap: v });
+        }}
+      />
       {stones.length > 0 && (
         <Section title={`Stones (${stones.length})`} right={stones.length > 1 ? <button className="btn small danger" onClick={() => { mutate((d) => void (d.stones = [])); useStore.getState().select(null); }}>Clear all</button> : undefined}>
           <div className="stone-list">
