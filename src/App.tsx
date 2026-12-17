@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { InstallPrompt } from "./ui/InstallPrompt";
 import { Viewer } from "./scene/Viewer";
+import { StudioPanel } from "./ui/StudioPanel";
 import { useStore, type Tab } from "./store";
 import { ShapePanel } from "./ui/ShapePanel";
 import { FiltersPanel } from "./ui/FiltersPanel";
@@ -176,7 +177,9 @@ function Editor() {
             <span className="jl-readout stage-readout"><b>{metalById(design.metal.id).name}</b> {sizeLine}</span>
             {ui.placing && <span className="pill glass accent">Tap the ring to place a stone · <button className="link" onClick={() => useStore.getState().setUI({ placing: false })}>Done</button></span>}
           </div>
+          <StudioPanel />
           <div className="stage-overlay bottom">
+            <button className={"fab" + (ui.studio ? " active" : "")} title="Studio: lighting and camera" aria-label="Studio: lighting and camera" aria-pressed={!!ui.studio} onClick={() => useStore.getState().setUI({ studio: ui.studio ? false : "light" })}>{UI.studio()}</button>
             <button className={"fab" + (ui.autoRotate ? " active" : "")} title="Turntable" aria-label="Turntable" onClick={() => useStore.getState().setUI({ autoRotate: !ui.autoRotate })}>{UI.rotate()}</button>
           </div>
         </div>

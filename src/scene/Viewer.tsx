@@ -7,7 +7,7 @@ import * as THREE from "three";
 import type { RingBuild } from "../geometry/ring";
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from "three-mesh-bvh";
 import { isMobileDevice, useStore } from "../store";
-import { ENVS, useRuntime } from "../runtime";
+import { envOf, envRotationOf, exposureOf, lensFov, useRuntime } from "../runtime";
 import { RingModel } from "./RingModel";
 import { PreviewStones, SnapGuideLines, Stones } from "./Stones";
 import { Interaction } from "./Interaction";
@@ -21,8 +21,11 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 function StudioEnvironment() {
   const envId = useStore((s) => s.ui.envId);
+  const lightTurn = useStore((s) => s.ui.lightTurn);
+  const brightness = useStore((s) => s.ui.brightness);
   const { gl, scene } = useThree();
-  const env = ENVS.find((e) => e.id === envId) ?? ENVS[0];
+  const env = envOf(envId);
+  const [loaded, setLoaded] = useState<THREE.Texture | null>(null);
   useEffect(() => {
     let cancelled = false;
     let rt: THREE.WebGLCubeRenderTarget | null = null;
@@ -30,17 +33,24 @@ function StudioEnvironment() {
       if (cancelled) return;
       tex.mapping = THREE.EquirectangularReflectionMapping;
       scene.environment = tex;
-      scene.environmentRotation.set(0, env.rotationY * Math.PI * 2, 0);
-      gl.toneMappingExposure = env.exposure;
       rt = new THREE.WebGLCubeRenderTarget(isMobileDevice ? 256 : 512, { type: THREE.HalfFloatType });
       rt.fromEquirectangularTexture(gl, tex);
-      useRuntime.getState().set({ envCube: rt.texture, envRotation: env.rotationY * Math.PI * 2 });
+      useRuntime.getState().set({ envCube: rt.texture });
+      setLoaded(tex);
     });
     return () => {
       cancelled = true;
       if (rt) setTimeout(() => rt?.dispose(), 500);
     };
   }, [env, gl, scene]);
+  // turning the lights and the brightness don't reload anything
+  useEffect(() => {
+    const l = { envId, lightTurn, brightness };
+    const rot = envRotationOf(l);
+    scene.environmentRotation.set(0, rot, 0);
+    gl.toneMappingExposure = exposureOf(l);
+    useRuntime.getState().set({ envRotation: rot });
+  }, [envId, lightTurn, brightness, loaded, gl, scene]);
   return <color attach="background" args={[env.background]} />;
 }
 
@@ -72,6 +82,97 @@ const frameScale = (r: number) => Math.max(0.5, r / 11);
  * ring, or a stud after a pendant), keeping the direction the user is looking from, and aim
  * at the middle of the piece (a pendant's loop makes it taller above the centre).
  */
+/** Camera distance that frames a piece of radius r with a given vertical field of view. */
+export function fitDistance(r: number, fov: number) {
+  const k = Math.tan((15 * Math.PI) / 180) / Math.tan((fov * Math.PI) / 360); // tuned at 30°
+  return 6.2 * Math.max(r, 4.5) * (isMobileDevice ? 1.2 : 1) * k;
+}
+
+const D2R = Math.PI / 180;
+/**
+ * Moves the camera when the Studio panel asks (views, orbit and height sliders, zoom, lens),
+ * and reports where it is so the sliders follow when the view is dragged.
+ */
+function CameraRig() {
+  const { camera, controls } = useThree();
+  const cmd = useRuntime((s) => s.camCmd);
+  const lens = useStore((s) => s.ui.lens);
+  const anim = useRef<{ from: number[]; to: number[]; t0: number; ms: number } | null>(null);
+  const ctl = controls as unknown as { target: THREE.Vector3; update(): void; addEventListener(t: string, f: () => void): void; removeEventListener(t: string, f: () => void): void } | null;
+  const cam = camera as THREE.PerspectiveCamera;
+  const current = () => {
+    const t = ctl?.target ?? new THREE.Vector3();
+    const d = cam.position.clone().sub(t);
+    const dist = d.length();
+    return [Math.atan2(d.x, d.z) / D2R, Math.asin(THREE.MathUtils.clamp(d.y / dist, -1, 1)) / D2R, dist];
+  };
+  const place = ([az, el, dist]: number[]) => {
+    const t = ctl?.target ?? new THREE.Vector3();
+    const ce = Math.cos(el * D2R);
+    cam.position.set(t.x + dist * ce * Math.sin(az * D2R), t.y + dist * Math.sin(el * D2R), t.z + dist * ce * Math.cos(az * D2R));
+    cam.lookAt(t);
+    ctl?.update();
+  };
+  const fitNow = () => fitDistance(pieceRadius(useRuntime.getState().build), cam.fov);
+  // lens: change the field of view and move back or in so the piece stays the same size
+  useEffect(() => {
+    const fov = lensFov(lens);
+    if (Math.abs(cam.fov - fov) < 0.01) return;
+    const k = Math.tan((cam.fov * D2R) / 2) / Math.tan((fov * D2R) / 2);
+    cam.fov = fov;
+    cam.updateProjectionMatrix();
+    const [az, el, dist] = current();
+    place([az, el, dist * k]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lens, cam, ctl]);
+  useEffect(() => {
+    if (!cmd) return;
+    const from = current();
+    const to = [cmd.az ?? from[0], cmd.el ?? from[1], cmd.fit ? fitNow() : cmd.dist ?? from[2]];
+    // the short way round
+    to[0] = from[0] + ((((to[0] - from[0]) % 360) + 540) % 360) - 180;
+    to[1] = THREE.MathUtils.clamp(to[1], -89, 89);
+    if (cmd.instant) {
+      anim.current = null;
+      place(to);
+    } else anim.current = { from, to, t0: performance.now(), ms: 650 };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cmd]);
+  useFrame(() => {
+    const a = anim.current;
+    if (!a) return;
+    const t = Math.min(1, (performance.now() - a.t0) / a.ms);
+    const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+    place(a.from.map((f, i) => f + (a.to[i] - f) * e));
+    if (t >= 1) anim.current = null;
+  });
+  // report the camera a few times a second while it moves
+  useEffect(() => {
+    if (!ctl) return;
+    let last = 0, timer = 0;
+    const report = () => {
+      const [az, el, dist] = current();
+      useRuntime.getState().set({ camState: { az, el, dist, fit: fitNow() } });
+    };
+    const onChange = () => {
+      const now = performance.now();
+      clearTimeout(timer);
+      if (now - last > 120) {
+        last = now;
+        report();
+      } else timer = window.setTimeout(report, 130);
+    };
+    ctl.addEventListener("change", onChange);
+    report();
+    return () => {
+      clearTimeout(timer);
+      ctl.removeEventListener("change", onChange);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctl]);
+  return null;
+}
+
 function AutoFrame() {
   const build = useRuntime((s) => s.build);
   const projectId = useStore((s) => s.projectId);
@@ -92,7 +193,7 @@ function AutoFrame() {
     const target = ctl?.target ?? new THREE.Vector3();
     const dir = camera.position.clone().sub(target);
     if (dir.lengthSq() < 1e-6) dir.set(0.55, 0.26, 0.8);
-    const dist = 6.2 * Math.max(r, 4.5) * (isMobileDevice ? 1.2 : 1);
+    const dist = fitDistance(r, (camera as THREE.PerspectiveCamera).fov);
     target.set(0, c.y, 0);
     camera.position.copy(dir.normalize().multiplyScalar(dist).add(target));
     ctl?.update();
@@ -103,7 +204,7 @@ function AutoFrame() {
 function Floor() {
   const build = useRuntime((s) => s.build);
   const envId = useStore((s) => s.ui.envId);
-  const env = ENVS.find((e) => e.id === envId) ?? ENVS[0];
+  const env = envOf(envId);
   const y = useMemo(() => {
     if (!build) return -12;
     return pieceBox(build).min.y - 0.02;
@@ -210,7 +311,7 @@ export function Viewer() {
     <div className="viewer" ref={wrapRef}>
       <Canvas
         dpr={isMobileDevice ? [1, 1.75] : [1, 2]}
-        camera={{ position: isMobileDevice ? [44, 20, 66] : [36, 17, 54], fov: 30, near: 0.5, far: 5000 }}
+        camera={{ position: isMobileDevice ? [44, 20, 66] : [36, 17, 54], fov: lensFov(useStore.getState().ui.lens), near: 0.5, far: 5000 }}
         gl={{ antialias: !isMobileDevice, preserveDrawingBuffer: true, powerPreference: "high-performance" }}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -227,6 +328,7 @@ export function Viewer() {
         </Suspense>
         <Floor />
         <AutoFrame />
+        <CameraRig />
         <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={8} maxDistance={700} autoRotate={autoRotate} autoRotateSpeed={1.2} />
         <Interaction container={wrapRef} />
         {!low && <Effects />}

@@ -2,8 +2,7 @@ import { isPlateKind, kindOf } from "../data/kinds";
 import { useStore } from "../store";
 import { FINISHES, INLAYS, INLAY_GROUPS, METALS, inlayById, metalById } from "../data/materials";
 import { inlayFinish } from "../scene/inlayMaterial";
-import { ENVS } from "../runtime";
-import { ColorPick, Section, Slider, Swatches, Toggle } from "./controls";
+import { ColorPick, Section, Slider, Swatches } from "./controls";
 import { uid } from "../data/presets";
 import type { Inlay } from "../types";
 
@@ -55,7 +54,6 @@ function InlayEditor({ inlay }: { inlay: Inlay }) {
 export function MaterialPanel() {
   const metal = useStore((s) => s.design.metal);
   const inlays = useStore((s) => s.design.inlays);
-  const ui = useStore((s) => s.ui);
   const plate = useStore((s) => isPlateKind(kindOf(s.design)));
   const mutate = useStore((s) => s.mutate);
   const preset = metalById(metal.id);
@@ -95,17 +93,7 @@ export function MaterialPanel() {
         {!inlays.length && <p className="empty">Inlay a channel of opal, wood, enamel, glow resin or a contrasting metal into the band.</p>}
         {inlays.map((i) => <InlayEditor key={i.id} inlay={i} />)}
       </Section>}
-      <Section title="Studio lighting">
-        <div className="chips">
-          {ENVS.map((e) => (
-            <button key={e.id} className={"chip" + (ui.envId === e.id ? " active" : "")} onClick={() => useStore.getState().setUI({ envId: e.id })}>
-              <span className="dot" style={{ background: e.background }} /> {e.name}
-            </button>
-          ))}
-        </div>
-        <Slider label="Sparkle glow" value={ui.sparkle} min={0} max={2.5} step={0.05} onChange={(v) => useStore.getState().setUI({ sparkle: v })} />
-        <Toggle label="Turntable (auto-rotate)" value={ui.autoRotate} onChange={(v) => useStore.getState().setUI({ autoRotate: v })} />
-      </Section>
+      <button className="btn link" onClick={() => useStore.getState().setUI({ studio: "light" })}>Lighting and camera are in the Studio panel →</button>
     </div>
   );
 }

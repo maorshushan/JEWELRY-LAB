@@ -18,6 +18,28 @@ export interface UIState {
   quality: "auto" | "low" | "high";
   sparkle: number;
   snap: boolean; // dragged stones snap to rows, columns and the centre line
+  /** degrees the studio lights are turned around the piece (added to the preset's own turn) */
+  lightTurn: number;
+  /** exposure multiplier on top of the preset's */
+  brightness: number;
+  /** camera lens, mm (35 mm-equivalent focal length) */
+  lens: number;
+  /** the floating Studio panel (lighting and camera) */
+  studio: false | "light" | "camera";
+}
+
+/** UI settings that are remembered between visits. */
+const STUDIO_KEYS = ["envId", "lightTurn", "brightness", "lens", "sparkle"] as const;
+function savedStudio(): Partial<UIState> {
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem("jl.studio") : null;
+    const v = raw ? JSON.parse(raw) : {};
+    const out: Record<string, unknown> = {};
+    for (const k of STUDIO_KEYS) if (k in v && (typeof v[k] === "number" || typeof v[k] === "string")) out[k] = v[k];
+    return out as Partial<UIState>;
+  } catch {
+    return {};
+  }
 }
 
 export type View = "home" | "editor";
@@ -93,6 +115,11 @@ export const useStore = create<Store>((set, get) => ({
     quality: "auto",
     sparkle: 1,
     snap: typeof localStorage === "undefined" || localStorage.getItem("jl.snap") !== "0",
+    lightTurn: 0,
+    brightness: 1,
+    lens: 45,
+    studio: false,
+    ...savedStudio(),
   },
   mutate(fn, key) {
     const { design, past, lastKey, lastTime } = get();
@@ -139,7 +166,13 @@ export const useStore = create<Store>((set, get) => ({
     set({ selectedFilter: id });
   },
   setUI(p) {
-    set({ ui: { ...get().ui, ...p } });
+    const ui = { ...get().ui, ...p };
+    set({ ui });
+    if (STUDIO_KEYS.some((k) => k in p)) {
+      try {
+        localStorage.setItem("jl.studio", JSON.stringify(Object.fromEntries(STUDIO_KEYS.map((k) => [k, ui[k]]))));
+      } catch { /* storage full or blocked */ }
+    }
   },
   setProject(id) {
     set({ projectId: id });

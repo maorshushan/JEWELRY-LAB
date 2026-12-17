@@ -7,7 +7,7 @@ import type { Design } from "../types";
 import { buildParts } from "../export/exporters";
 import { FINISHES, gemById, metalById } from "../data/materials";
 import { inlayMaterialParams } from "../scene/inlayMaterial";
-import { ENVS } from "../runtime";
+import { envOf, envRotationOf, exposureOf, type Lighting } from "../runtime";
 import { loadHDR } from "../scene/hdr";
 import { sweepGeometry, sweepRotation } from "../scene/sweep";
 
@@ -86,8 +86,8 @@ function gemMaterial(gemId: string, color: string | undefined) {
 }
 
 /** Build a standalone scene of the piece at export detail, with a floor and the studio light. */
-export async function buildRenderScene(design: Design, envId: string, background: RenderBackground, camPos: THREE.Vector3) {
-  const env = ENVS.find((e) => e.id === envId) ?? ENVS[0];
+export async function buildRenderScene(design: Design, light: Lighting, background: RenderBackground, camPos: THREE.Vector3) {
+  const env = envOf(light.envId);
   const parts = buildParts(design, "export");
   const scene = new THREE.Scene();
   const disposables: { dispose(): void }[] = [];
@@ -127,8 +127,8 @@ export async function buildRenderScene(design: Design, envId: string, background
   const tex = await loadHDR(import.meta.env.BASE_URL + env.file);
   tex.mapping = THREE.EquirectangularReflectionMapping;
   scene.environment = tex;
-  scene.environmentRotation.set(0, env.rotationY * Math.PI * 2, 0);
-  return { scene, bounds, exposure: env.exposure, dispose: () => disposables.forEach((d) => d.dispose()) };
+  scene.environmentRotation.set(0, envRotationOf(light), 0);
+  return { scene, bounds, exposure: exposureOf(light), dispose: () => disposables.forEach((d) => d.dispose()) };
 }
 
 export function outputSize(opts: RenderOptions, viewAspect: number) {
@@ -171,7 +171,7 @@ export interface RenderJob {
 export async function startRender(
   canvas: HTMLCanvasElement,
   design: Design,
-  envId: string,
+  light: Lighting,
   view: RenderView,
   opts: RenderOptions,
   onProgress: (p: RenderProgress) => void,
@@ -190,7 +190,7 @@ export async function startRender(
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.setClearColor(0x000000, 0);
 
-  const built = await buildRenderScene(design, envId, opts.background, view.camera.position);
+  const built = await buildRenderScene(design, light, opts.background, view.camera.position);
   if (signal.aborted) {
     built.dispose();
     renderer.dispose();

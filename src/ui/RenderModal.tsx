@@ -66,7 +66,7 @@ export function RenderModal({ onClose }: { onClose: () => void }) {
     setProgress(null);
     let latest = 0;
     const t = setTimeout(() => {
-      startRender(canvas, useStore.getState().design, useStore.getState().ui.envId, view, opts, (p) => {
+      startRender(canvas, useStore.getState().design, useStore.getState().ui, view, opts, (p) => {
         const now = performance.now();
         if (p.phase !== "done" && p.phase !== "building" && now - latest < 120) return; // keep React updates light
         latest = now;

@@ -14,8 +14,10 @@ export function Slider(props: {
   unit?: string;
   onChange: (v: number) => void;
   hint?: string;
+  /** the slider doesn't change the piece (camera, lights): keep full-quality geometry while dragging */
+  view?: boolean;
 }) {
-  const { label, value, min, max, step, unit, onChange, hint } = props;
+  const { label, value, min, max, step, unit, onChange, hint, view } = props;
   const [text, setText] = useState<string | null>(null);
   useEffect(() => {
     window.addEventListener("pointerup", endInteraction);
@@ -34,7 +36,7 @@ export function Slider(props: {
           step={step}
           value={value}
           style={{ "--pct": `${pct}%` } as React.CSSProperties}
-          onPointerDown={() => useStore.getState().setUI({ interacting: true })}
+          onPointerDown={() => !view && useStore.getState().setUI({ interacting: true })}
           onKeyUp={endInteraction}
           onChange={(e) => onChange(Number(e.target.value))}
         />
