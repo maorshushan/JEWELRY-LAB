@@ -8,7 +8,9 @@ import './index.css'
 import './home/home.css'
 import App from './App.tsx'
 import { initNav } from './nav'
+import { initPwa } from './pwa'
 
+initPwa()
 initNav()
 
 createRoot(document.getElementById('root')!).render(

@@ -28,6 +28,7 @@ A browser-based studio for designing rings. Shape a band, stack creative filters
   - 3D: STL, 3MF and OBJ (millimetres), and GLB (metres, with materials). The band is a single watertight mesh.
   - Quick photo: PNG at 2K, 4K or 6K (2K and 4K on phones), rendered from the current view with the finest mesh and no selection outline.
 - **Projects**: saved locally in the browser (IndexedDB) and organised into collections. Includes automatic thumbnails, backup and restore, share links, undo/redo and autosave. Going back to the home page saves the piece first.
+- **Installable app (PWA)**: install JEWELRY LAB to the home screen on phones or to the dock / Start menu on computers. A small card invites you after a few seconds (at most three times, and never again once installed). It uses the browser's own install dialog where there is one (Chrome, Edge, Android), and step-by-step instructions on iPhone/iPad and Safari on Mac. The app works offline after the first visit, and on desktop the installed app opens `.jlab` files.
 - **Mobile**: a bottom sheet, a tab bar, touch gestures, and camera framing that keeps the ring visible above the sheet.
 
 ## Privacy
@@ -66,13 +67,14 @@ src/
   storage/    IndexedDB projects and collections, share links, .jlab files
   data/       metals, gems, inlays, ring sizes, presets
 public/hdr/   studio lighting maps
+public/icons/ app icons and favicons (temporary JL monogram)
 public/starters/  rendered thumbnails of the starter designs
 docs/         file-format.md: the .jlab format
 ```
 
 Design system: colours, type, spacing and components are defined as tokens in `src/styles/tokens.css` and `src/styles/components.css`. Change them there, not in individual components.
 
-Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postprocessing, zustand, three-mesh-bvh, three-gpu-pathtracer, fflate.
+Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postprocessing, zustand, three-mesh-bvh, three-gpu-pathtracer, fflate, vite-plugin-pwa (Workbox).
 
 ## Roadmap
 

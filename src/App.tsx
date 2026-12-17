@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { InstallPrompt } from "./ui/InstallPrompt";
 import { Viewer } from "./scene/Viewer";
 import { useStore, type Tab } from "./store";
 import { ShapePanel } from "./ui/ShapePanel";
@@ -67,7 +68,12 @@ function SheetHandle() {
 
 export default function App() {
   const view = useStore((s) => s.view);
-  return view === "home" ? <Home /> : <Editor />;
+  return (
+    <>
+      {view === "home" ? <Home /> : <Editor />}
+      <InstallPrompt />
+    </>
+  );
 }
 
 /** A piece created from the home page has no picture yet: take one once the ring has rendered. */
