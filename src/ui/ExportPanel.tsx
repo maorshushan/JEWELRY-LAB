@@ -1,0 +1,120 @@
+import { useEffect, useMemo, useState } from "react";
+import { useStore } from "../store";
+import { metalById } from "../data/materials";
+import { export3MF, exportGLB, exportOBJ, exportSTL, saveImage, weightReport } from "../export/exporters";
+import { useRuntime } from "../runtime";
+import { Section, Toggle } from "./controls";
+import { shareLink } from "../storage/share";
+
+function useDebounced<T>(value: T, ms: number) {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
+export function ExportPanel() {
+  const design = useStore((s) => s.design);
+  const settled = useDebounced(design, 350);
+  const report = useMemo(() => weightReport(settled), [settled]);
+  const [withStones, setWithStones] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [price, setPrice] = useState(() => localStorage.getItem("rs.price." + design.metal.id) ?? "");
+  useEffect(() => setPrice(localStorage.getItem("rs.price." + design.metal.id) ?? ""), [design.metal.id]);
+  const metal = metalById(design.metal.id);
+  const run = async (label: string, fn: () => void | Promise<void>) => {
+    setBusy(label);
+    await new Promise((r) => setTimeout(r, 30));
+    try {
+      await fn();
+    } finally {
+      setBusy(null);
+    }
+  };
+  const wallOk = report.minWall >= 0.8;
+  const cost = Number(price) > 0 ? Number(price) * report.grams : 0;
+  return (
+    <div className="panel">
+      <Section title="Metal weight">
+        <div className="weight-hero">
+          <div className="big">{report.grams.toFixed(2)} <small>g</small></div>
+          <div className="sub">{metal.name} · {(report.metalMm3 / 1000).toFixed(3)} cm³</div>
+        </div>
+        <div className="stats">
+          <div><span>Band</span><b>{(report.bandMm3 / 1000 * metal.density).toFixed(2)} g</b></div>
+          <div><span>Settings</span><b>{(report.settingsMm3 / 1000 * metal.density).toFixed(2)} g</b></div>
+          <div><span>Stones</span><b>{report.stoneCount} · {report.carats.toFixed(2)} ct</b></div>
+          <div><span>Size (W×H×D)</span><b>{report.dims.x.toFixed(1)}×{report.dims.y.toFixed(1)}×{report.dims.z.toFixed(1)} mm</b></div>
+          <div className={wallOk ? "" : "warn"}><span>Thinnest wall</span><b>{report.minWall.toFixed(2)} mm {wallOk ? "✓" : "⚠"}</b></div>
+        </div>
+        {!wallOk && <p className="warn-box">Some areas are thinner than 0.8 mm, which may break or fail to cast. Increase the thickness or reduce the filter depth.</p>}
+        <label className="ctl">
+          <span className="ctl-label">Price per gram ({metal.name})</span>
+          <input className="num wide" inputMode="decimal" placeholder="e.g. 85" value={price} onChange={(e) => {
+            setPrice(e.target.value);
+            localStorage.setItem("rs.price." + design.metal.id, e.target.value);
+          }} />
+        </label>
+        {cost > 0 && <p className="pill big">Metal cost ≈ {cost.toFixed(0)}</p>}
+      </Section>
+      <Section title="Same design in other metals" open={false}>
+        <table className="size-table">
+          <tbody>
+            {report.byMetal.map((m) => (
+              <tr key={m.id} className={m.id === design.metal.id ? "active" : ""} onClick={() => useStore.getState().mutate((d) => { d.metal.id = m.id; d.metal.customColor = null; })}>
+                <td>{m.name}</td><td>{m.grams.toFixed(2)} g</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+      <Section title="Export 3D model">
+        <Toggle label="Include stones in STL / OBJ / 3MF" value={withStones} onChange={setWithStones} />
+        <div className="export-grid">
+          <button className="btn" disabled={!!busy} onClick={() => run("stl", () => exportSTL(design, withStones))}>
+            <b>STL</b><span>3D printing, casting</span>
+          </button>
+          <button className="btn" disabled={!!busy} onClick={() => run("3mf", () => export3MF(design, withStones))}>
+            <b>3MF</b><span>Modern printers, mm units</span>
+          </button>
+          <button className="btn" disabled={!!busy} onClick={() => run("obj", () => exportOBJ(design, withStones))}>
+            <b>OBJ</b><span>CAD / Blender / Rhino</span>
+          </button>
+          <button className="btn" disabled={!!busy} onClick={() => run("glb", () => exportGLB(design))}>
+            <b>GLB</b><span>Web, AR, with materials</span>
+          </button>
+        </div>
+        {busy && <p className="hint">Building high-resolution {busy.toUpperCase()}…</p>}
+        <p className="hint">Exports are in millimetres (GLB is in metres). The band is one closed, watertight mesh. Prongs and bezels are separate closed parts that overlap the band. Slicers merge them automatically; for casting, union them in your CAD tool.</p>
+      </Section>
+      <Section title="Share & image">
+        <div className="row">
+          <button className="btn" onClick={() => {
+            const gl = useRuntime.getState().gl;
+            if (gl) saveImage(gl, design.name);
+          }}>📸 Save image</button>
+          <ShareButton />
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+export function ShareButton() {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button className="btn" onClick={async () => {
+      const url = shareLink(useStore.getState().design);
+      try {
+        if (navigator.share && /Mobi|Android/i.test(navigator.userAgent)) await navigator.share({ title: "My ring design", url });
+        else await navigator.clipboard.writeText(url);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1800);
+      } catch {
+        prompt("Copy this link", url);
+      }
+    }}>{copied ? "✓ Link copied" : "🔗 Share link"}</button>
+  );
+}

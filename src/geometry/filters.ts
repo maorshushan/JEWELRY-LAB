@@ -1,0 +1,709 @@
+import type { ParamValue, ShapeParams } from "../types";
+import { mulberry32, simplex, smoothstep, worley } from "./noise";
+
+export interface RingCtx {
+  NU: number;
+  NV: number;
+  R: number; // inner radius
+  theta: Float32Array; // per column
+  phi: Float32Array; // per row
+  thick: Float32Array; // per column
+  wid: Float32Array; // per column
+  prof: Float32Array; // normalised profile (x, z) per row
+  base: Float32Array; // undeformed positions
+  baseN: Float32Array; // undeformed normals
+  mask: Float32Array; // 1 = outer surface, 0 = finger side (when protected)
+  pos: Float32Array; // working positions
+  time: number;
+  shape: ShapeParams;
+  normals(): Float32Array; // normals of the current positions
+  touch(): void; // mark positions changed
+}
+
+export type ParamDef =
+  | { key: string; label: string; type: "range"; min: number; max: number; step: number; default: number; unit?: string }
+  | { key: string; label: string; type: "toggle"; default: boolean }
+  | { key: string; label: string; type: "select"; options: { value: string; label: string }[]; default: string }
+  | { key: string; label: string; type: "seed"; default: number }
+  | { key: string; label: string; type: "text"; default: string; showIf?: [string, string] };
+
+export type Params = Record<string, ParamValue>;
+
+export interface FilterDef {
+  type: string;
+  name: string;
+  icon: string;
+  blurb: string;
+  params: ParamDef[];
+  animated?: boolean; // reacts to time
+  apply(ctx: RingCtx, p: Params, region: Float32Array): void;
+}
+
+const num = (p: Params, k: string) => Number(p[k]);
+const TAU = Math.PI * 2;
+const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+export const REGION_PARAMS: ParamDef[] = [
+  { key: "regionCenter", label: "Region center", type: "range", min: 0, max: 360, step: 1, default: 90, unit: "°" },
+  { key: "regionSpan", label: "Region span", type: "range", min: 10, max: 360, step: 1, default: 360, unit: "°" },
+  { key: "regionFeather", label: "Region softness", type: "range", min: 0, max: 180, step: 1, default: 40, unit: "°" },
+];
+
+/** Per-column weight for the angular region a filter acts on. 90° = top of the ring. */
+export function regionWeights(ctx: { NU: number; theta: Float32Array }, p: Params) {
+  const w = new Float32Array(ctx.NU);
+  const span = num(p, "regionSpan") ?? 360;
+  if (!(span < 359.5)) {
+    w.fill(1);
+    return w;
+  }
+  const c = (num(p, "regionCenter") * Math.PI) / 180;
+  const half = (span * Math.PI) / 360;
+  const f = Math.max(0.001, (num(p, "regionFeather") * Math.PI) / 180);
+  for (let i = 0; i < ctx.NU; i++) {
+    const d = Math.abs(wrapAngle(ctx.theta[i] - c));
+    w[i] = 1 - smoothstep(half - f / 2, half + f / 2, d);
+  }
+  return w;
+}
+
+/** Displace along the current normal by d(i, j, k) * mask * region. */
+function displace(ctx: RingCtx, region: Float32Array, fn: (i: number, j: number, k: number) => number) {
+  const N = ctx.normals();
+  const { NU, NV, pos, mask } = ctx;
+  for (let i = 0; i < NU; i++) {
+    const rw = region[i];
+    if (rw <= 0) continue;
+    for (let j = 0; j < NV; j++) {
+      const k = i * NV + j;
+      const w = rw * mask[k];
+      if (w <= 0) continue;
+      const d = fn(i, j, k) * w;
+      if (d === 0) continue;
+      const q = k * 3;
+      pos[q] += N[q] * d;
+      pos[q + 1] += N[q + 1] * d;
+      pos[q + 2] += N[q + 2] * d;
+    }
+  }
+  ctx.touch();
+}
+
+/** Arc-length and axial surface coordinates (mm) for pattern style filters. */
+function surfaceCoords(ctx: RingCtx, i: number, j: number) {
+  const C = TAU * (ctx.R + ctx.shape.thickness * 0.75);
+  return { s: (ctx.theta[i] / TAU) * C, z: ctx.prof[j * 2 + 1] * ctx.wid[i] * 0.5, C };
+}
+
+export const FILTERS: Record<string, FilterDef> = {
+  stamp: {
+    type: "stamp",
+    name: "Stamp",
+    icon: "🔖",
+    blurb: "Press a symbol or your own text into the metal (debossed) or raise it (embossed). Use it once or repeat it around the ring.",
+    params: [
+      { key: "glyph", label: "Symbol", type: "select", default: "♥", options: [
+        { value: "♥", label: "♥ Heart" }, { value: "★", label: "★ Star" }, { value: "☾", label: "☾ Moon" },
+        { value: "✦", label: "✦ Sparkle" }, { value: "✿", label: "✿ Flower" }, { value: "⚡", label: "⚡ Bolt" },
+        { value: "♛", label: "♛ Crown" }, { value: "∞", label: "∞ Infinity" }, { value: "☯", label: "☯ Yin-yang" },
+        { value: "⚓", label: "⚓ Anchor" }, { value: "✝", label: "✝ Cross" }, { value: "☮", label: "☮ Peace" },
+        { value: "●", label: "● Dot" }, { value: "■", label: "■ Square" }, { value: "▲", label: "▲ Triangle" },
+        { value: "text", label: "Aa Custom text" },
+      ] },
+      { key: "text", label: "Text", type: "text", default: "AB", showIf: ["glyph", "text"] },
+      { key: "size", label: "Size", type: "range", min: 1, max: 16, step: 0.1, default: 5, unit: "mm" },
+      { key: "depth", label: "Depth (− deboss / + emboss)", type: "range", min: -1, max: 1, step: 0.01, default: -0.3, unit: "mm" },
+      { key: "angle", label: "Position around", type: "range", min: 0, max: 360, step: 1, default: 90, unit: "°" },
+      { key: "across", label: "Position across", type: "range", min: -0.5, max: 0.5, step: 0.01, default: 0 },
+      { key: "rotation", label: "Rotation", type: "range", min: -180, max: 180, step: 1, default: 0, unit: "°" },
+      { key: "repeat", label: "Repeat around", type: "range", min: 1, max: 40, step: 1, default: 1 },
+      { key: "soft", label: "Edge softness", type: "range", min: 0, max: 1, step: 0.01, default: 0.25 },
+      { key: "bold", label: "Bold", type: "toggle", default: true },
+    ],
+    apply(ctx, p, region) {
+      const glyph = String(p.glyph) === "text" ? String(p.text || " ") : String(p.glyph);
+      const map = stampMap(glyph, num(p, "soft"), !!p.bold);
+      if (!map) return;
+      const size = num(p, "size"), depth = num(p, "depth"), rep = Math.max(1, Math.round(num(p, "repeat")));
+      const rot = (num(p, "rotation") * Math.PI) / 180;
+      const cr = Math.cos(rot), sr = Math.sin(rot);
+      const a0 = (num(p, "angle") * Math.PI) / 180;
+      const across = num(p, "across");
+      displace(ctx, region, (i, j) => {
+        const { z, C } = surfaceCoords(ctx, i, j);
+        const period = TAU / rep;
+        let da = ctx.theta[i] - a0;
+        da = da - Math.round(da / period) * period;
+        // around the ring is +s; flip so text reads correctly from outside
+        const ls = -(da / TAU) * C;
+        const lz = z - across * ctx.wid[i];
+        const x = (ls * cr - lz * sr) / size, y = (ls * sr + lz * cr) / size;
+        if (Math.abs(x) > 0.5 || Math.abs(y) > 0.5) return 0;
+        return depth * sampleMap(map, x + 0.5, 0.5 - y);
+      });
+    },
+  },
+  fluid: {
+    type: "fluid",
+    name: "Liquid Metal",
+    icon: "💧",
+    blurb: "Flowing molten blobs with drops spilling over the edges. Turn on Live flow to animate.",
+    animated: true,
+    params: [
+      { key: "amount", label: "Bulge", type: "range", min: 0, max: 3, step: 0.05, default: 1.1, unit: "mm" },
+      { key: "scale", label: "Blob size", type: "range", min: 2, max: 20, step: 0.1, default: 7, unit: "mm" },
+      { key: "flow", label: "Swirl", type: "range", min: 0, max: 3, step: 0.05, default: 1.3 },
+      { key: "gloop", label: "Gloopiness", type: "range", min: 0, max: 1, step: 0.01, default: 0.45 },
+      { key: "drips", label: "Edge drips", type: "range", min: 0, max: 16, step: 1, default: 5 },
+      { key: "dripLength", label: "Drip length", type: "range", min: 0, max: 8, step: 0.1, default: 3, unit: "mm" },
+      { key: "dripWidth", label: "Drip width", type: "range", min: 0.4, max: 4, step: 0.05, default: 1.5, unit: "mm" },
+      { key: "speed", label: "Flow speed", type: "range", min: 0, max: 2, step: 0.05, default: 0.6 },
+      { key: "seed", label: "Seed", type: "seed", default: 7 },
+    ],
+    apply(ctx, p, region) {
+      const n = simplex(num(p, "seed"));
+      const sc = 1 / num(p, "scale");
+      const flow = num(p, "flow"), amt = num(p, "amount"), gloop = num(p, "gloop");
+      const t = ctx.time * num(p, "speed");
+      const b = ctx.base;
+      displace(ctx, region, (_i, _j, k) => {
+        const x = b[k * 3] * sc, y = b[k * 3 + 1] * sc, z = b[k * 3 + 2] * sc;
+        // low-frequency domain warp keeps the flow smooth (high-frequency warps crumple the surface)
+        const hx = x * 0.45, hy = y * 0.45, hz = z * 0.45;
+        const wx = n.noise(hx + 3.1, hy - t * 0.25, hz + 7.7);
+        const wy = n.noise(hx - 5.3 + t * 0.15, hy + 1.9, hz - 2.4);
+        const wz = n.noise(hx + 8.2, hy + 4.4, hz + t * 0.2);
+        const f = flow * 0.55;
+        const v = n.fbm(x + f * wx, y + f * wy, z + f * wz + t * 0.12, 2, 2, 0.3);
+        // smooth, rounded blobs: soft-clamp and ease so peaks stay round like surface tension
+        const e = smoothstep(-0.55, 0.75, v);
+        return amt * (e * e * (3 - 2 * e)) * (1 - gloop * 0.35) + amt * gloop * 0.35 * smoothstep(0.15, 0.6, v);
+      });
+      // edge drips: stretch the band's side edge into hanging tongues ending in a droplet
+      const count = num(p, "drips");
+      if (count > 0 && num(p, "dripLength") > 0) {
+        const rnd = mulberry32(num(p, "seed") * 31 + 5);
+        const drips = Array.from({ length: count }, () => ({
+          th: rnd() * TAU,
+          side: rnd() < 0.5 ? -1 : 1,
+          len: num(p, "dripLength") * (0.45 + rnd() * 0.75),
+          w: num(p, "dripWidth") * (0.7 + rnd() * 0.6),
+          wob: rnd() * TAU,
+        }));
+        const { NU, NV, pos, theta, R } = ctx;
+        const N = ctx.normals();
+        for (let i = 0; i < NU; i++) {
+          if (region[i] <= 0) continue;
+          const rr = R + ctx.thick[i];
+          for (const d of drips) {
+            const arc = Math.abs(wrapAngle(theta[i] - d.th)) * rr;
+            if (arc > d.w) continue;
+            const tt = arc / d.w;
+            const shape = Math.sqrt(Math.max(0, 1 - tt * tt));
+            const len = d.len * (0.92 + 0.08 * Math.sin(ctx.time * 1.7 + d.wob)) * shape * region[i];
+            for (let j = 0; j < NV; j++) {
+              const sn = Math.sin(ctx.phi[j]);
+              if (Math.sign(sn) !== d.side) continue;
+              const e = smoothstep(0.45, 0.98, Math.abs(sn));
+              if (e <= 0) continue;
+              const k = (i * NV + j) * 3;
+              pos[k + 2] += d.side * len * e;
+              const bulb = d.w * 0.45 * shape * e * smoothstep(0.2, 1, len / Math.max(0.01, d.len));
+              pos[k] += N[k] * bulb;
+              pos[k + 1] += N[k + 1] * bulb;
+            }
+          }
+        }
+        ctx.touch();
+      }
+    },
+  },
+
+  melt: {
+    type: "melt",
+    name: "Dripping Coat",
+    icon: "🫠",
+    blurb: "A thick molten coat pours over the top and runs down the sides in drips.",
+    animated: true,
+    params: [
+      { key: "coat", label: "Coat thickness", type: "range", min: 0, max: 2.5, step: 0.05, default: 1, unit: "mm" },
+      { key: "level", label: "Coverage", type: "range", min: 0, max: 1, step: 0.01, default: 0.3 },
+      { key: "wobble", label: "Edge wobble", type: "range", min: 0, max: 1, step: 0.01, default: 0.5 },
+      { key: "drips", label: "Drips", type: "range", min: 0, max: 24, step: 1, default: 8 },
+      { key: "dripLength", label: "Drip length", type: "range", min: 0, max: 20, step: 0.1, default: 9, unit: "mm" },
+      { key: "dripWidth", label: "Drip width", type: "range", min: 0.4, max: 5, step: 0.05, default: 2.2, unit: "mm" },
+      { key: "speed", label: "Flow speed", type: "range", min: 0, max: 2, step: 0.05, default: 0.3 },
+      { key: "seed", label: "Seed", type: "seed", default: 3 },
+    ],
+    apply(ctx, p, region) {
+      const n = simplex(num(p, "seed") + 11);
+      const rnd = mulberry32(num(p, "seed") * 17 + 3);
+      const coat = num(p, "coat"), level = num(p, "level"), wob = num(p, "wobble");
+      const Rout = ctx.R + ctx.shape.topThickness;
+      const yCut = Rout * (1 - 2 * level);
+      const t = ctx.time * num(p, "speed");
+      const W = Math.max(ctx.shape.width, ctx.shape.topWidth);
+      const drips = Array.from({ length: num(p, "drips") }, (_, i) => ({
+        z: (rnd() - 0.5) * W * 0.8,
+        side: i % 2 ? -1 : 1,
+        len: num(p, "dripLength") * (0.35 + rnd() * 0.9),
+        w: num(p, "dripWidth") * (0.6 + rnd() * 0.7),
+        ph: rnd() * TAU,
+      }));
+      const b = ctx.base;
+      displace(ctx, region, (_i, _j, k) => {
+        const x = b[k * 3], y = b[k * 3 + 1], z = b[k * 3 + 2];
+        const edge = yCut + wob * 2.2 * n.noise(x * 0.25, z * 0.3, 1.3);
+        let d = coat * smoothstep(edge - 0.9, edge + 0.9, y);
+        d *= 1 + 0.18 * n.noise(x * 0.16, y * 0.16, z * 0.2 + t * 0.3);
+        for (const dr of drips) {
+          if (Math.sign(x) !== dr.side) continue;
+          const below = edge - y; // distance run down past the edge
+          const len = dr.len * (0.9 + 0.1 * Math.sin(t * 2 + dr.ph));
+          if (below < -1 || below > len + dr.w) continue;
+          const dz = Math.abs(z - dr.z);
+          const taper = 0.55 + 0.45 * smoothstep(0, len, below);
+          const half = (dr.w / 2) * taper;
+          if (dz > dr.w) continue;
+          const body = Math.sqrt(Math.max(0, 1 - (dz / half) ** 2)) * (1 - smoothstep(len - dr.w * 0.2, len, below));
+          const bulbD = Math.hypot(dz, below - len) / (dr.w * 0.62);
+          const bulb = Math.sqrt(Math.max(0, 1 - bulbD * bulbD)) * 1.35;
+          d = Math.max(d, coat * Math.max(body * 0.9, bulb));
+        }
+        return d;
+      });
+    },
+  },
+
+  twist: {
+    type: "twist",
+    name: "Twist",
+    icon: "🌀",
+    blurb: "Rotates the cross-section along the band. Use it with the knife-edge or square profile.",
+    params: [
+      { key: "turns", label: "Turns", type: "range", min: -12, max: 12, step: 0.5, default: 3 },
+      { key: "phase", label: "Phase", type: "range", min: 0, max: 360, step: 1, default: 0, unit: "°" },
+      { key: "keepFit", label: "Keep finger fit", type: "toggle", default: true },
+    ],
+    apply(ctx, p, region) {
+      const { NU, NV, pos, R } = ctx;
+      // cumulative region so partial twists stay continuous
+      const cum = new Float32Array(NU + 1);
+      for (let i = 0; i < NU; i++) cum[i + 1] = cum[i] + region[i];
+      const total = cum[NU] || 1;
+      const turns = num(p, "turns"), ph = (num(p, "phase") * Math.PI) / 180;
+      const keep = !!p.keepFit;
+      for (let i = 0; i < NU; i++) {
+        const a = turns * TAU * (cum[i] / total) + ph * (region[i] > 0 ? 1 : 0);
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const th = ctx.theta[i];
+        const ct = Math.cos(th), st = Math.sin(th);
+        const center = R + ctx.thick[i] / 2;
+        for (let j = 0; j < NV; j++) {
+          const q = (i * NV + j) * 3;
+          const rho = pos[q] * ct + pos[q + 1] * st;
+          const along = -pos[q] * st + pos[q + 1] * ct;
+          const lx = rho - center, lz = pos[q + 2];
+          let nr = center + lx * ca - lz * sa;
+          const nz = lx * sa + lz * ca;
+          if (keep) nr = Math.max(nr, R);
+          pos[q] = nr * ct - along * st;
+          pos[q + 1] = nr * st + along * ct;
+          pos[q + 2] = nz;
+        }
+      }
+      ctx.touch();
+    },
+  },
+
+  wave: {
+    type: "wave",
+    name: "Wave Band",
+    icon: "〰️",
+    blurb: "Makes the whole band snake or pinch from side to side.",
+    params: [
+      { key: "mode", label: "Mode", type: "select", default: "snake", options: [
+        { value: "snake", label: "Snake" }, { value: "pinch", label: "Pinch" }, { value: "both", label: "Snake + pinch" },
+      ] },
+      { key: "waves", label: "Waves", type: "range", min: 1, max: 16, step: 1, default: 4 },
+      { key: "amp", label: "Amplitude", type: "range", min: 0, max: 6, step: 0.05, default: 1.5, unit: "mm" },
+      { key: "pinch", label: "Pinch amount", type: "range", min: 0, max: 0.9, step: 0.01, default: 0.4 },
+      { key: "phase", label: "Phase", type: "range", min: 0, max: 360, step: 1, default: 0, unit: "°" },
+    ],
+    apply(ctx, p, region) {
+      const { NU, NV, pos } = ctx;
+      const k = num(p, "waves"), amp = num(p, "amp"), pinch = num(p, "pinch");
+      const ph = (num(p, "phase") * Math.PI) / 180;
+      const mode = String(p.mode);
+      for (let i = 0; i < NU; i++) {
+        const s = Math.sin(k * ctx.theta[i] + ph) * region[i];
+        const shift = mode !== "pinch" ? amp * s : 0;
+        const sc = mode !== "snake" ? 1 + pinch * Math.sin(2 * k * ctx.theta[i] + ph) * region[i] : 1;
+        for (let j = 0; j < NV; j++) {
+          const q = (i * NV + j) * 3 + 2;
+          pos[q] = pos[q] * sc + shift;
+        }
+      }
+      ctx.touch();
+    },
+  },
+
+  ripple: {
+    type: "ripple",
+    name: "Ripples",
+    icon: "🌊",
+    blurb: "Rhythmic ridges around the band, straight or diagonal.",
+    params: [
+      { key: "count", label: "Ridges", type: "range", min: 3, max: 160, step: 1, default: 36 },
+      { key: "amp", label: "Height", type: "range", min: 0, max: 1.5, step: 0.01, default: 0.3, unit: "mm" },
+      { key: "angle", label: "Slant", type: "range", min: -70, max: 70, step: 1, default: 30, unit: "°" },
+      { key: "shape", label: "Profile", type: "select", default: "sine", options: [
+        { value: "sine", label: "Smooth" }, { value: "ridge", label: "Sharp ridges" }, { value: "step", label: "Terraces" },
+      ] },
+    ],
+    apply(ctx, p, region) {
+      const count = Math.round(num(p, "count")), amp = num(p, "amp");
+      const tan = Math.tan((num(p, "angle") * Math.PI) / 180);
+      const shape = String(p.shape);
+      displace(ctx, region, (i, j) => {
+        const { z, C } = surfaceCoords(ctx, i, j);
+        const ph = count * ctx.theta[i] + (tan * z * TAU * count) / C;
+        if (shape === "ridge") return amp * (1 - Math.abs(Math.sin(ph / 2)) * 2 + 0.5);
+        if (shape === "step") {
+          const f = ph / TAU - Math.floor(ph / TAU);
+          return amp * (smoothstep(0.0, 0.12, f) - f * 0.6);
+        }
+        return amp * 0.5 * (1 + Math.sin(ph));
+      });
+    },
+  },
+
+  hammered: {
+    type: "hammered",
+    name: "Hammered",
+    icon: "🔨",
+    blurb: "Hand-forged hammer dents. Combine with the satin finish for an artisan look.",
+    params: [
+      { key: "size", label: "Dent size", type: "range", min: 0.5, max: 6, step: 0.05, default: 2, unit: "mm" },
+      { key: "depth", label: "Depth", type: "range", min: 0, max: 0.8, step: 0.01, default: 0.18, unit: "mm" },
+      { key: "irregular", label: "Irregularity", type: "range", min: 0, max: 1, step: 0.01, default: 0.85 },
+      { key: "seed", label: "Seed", type: "seed", default: 1 },
+    ],
+    apply(ctx, p, region) {
+      const sc = 1 / num(p, "size"), depth = num(p, "depth"), jit = num(p, "irregular");
+      const seed = num(p, "seed");
+      const b = ctx.base;
+      displace(ctx, region, (_i, _j, k) => {
+        const w = worley(b[k * 3] * sc, b[k * 3 + 1] * sc, b[k * 3 + 2] * sc, seed, jit);
+        const r = w.f1 / Math.max(1e-4, w.f2);
+        return -depth * (1 - r * r) * (0.7 + 0.6 * w.id);
+      });
+    },
+  },
+
+  organic: {
+    type: "organic",
+    name: "Organic Cells",
+    icon: "🍃",
+    blurb: "Voronoi cells: raised veins like a leaf, puffy cells, or a cratered surface.",
+    params: [
+      { key: "mode", label: "Style", type: "select", default: "veins", options: [
+        { value: "veins", label: "Raised veins" }, { value: "cells", label: "Puffy cells" }, { value: "craters", label: "Craters" },
+      ] },
+      { key: "scale", label: "Cell size", type: "range", min: 0.8, max: 10, step: 0.05, default: 3, unit: "mm" },
+      { key: "depth", label: "Depth", type: "range", min: 0, max: 1.5, step: 0.01, default: 0.45, unit: "mm" },
+      { key: "width", label: "Vein width", type: "range", min: 0.02, max: 0.6, step: 0.01, default: 0.14 },
+      { key: "jitter", label: "Randomness", type: "range", min: 0, max: 1, step: 0.01, default: 1 },
+      { key: "seed", label: "Seed", type: "seed", default: 4 },
+    ],
+    apply(ctx, p, region) {
+      const sc = 1 / num(p, "scale"), depth = num(p, "depth"), width = num(p, "width");
+      const seed = num(p, "seed"), jit = num(p, "jitter");
+      const mode = String(p.mode);
+      const b = ctx.base;
+      displace(ctx, region, (_i, _j, k) => {
+        const w = worley(b[k * 3] * sc, b[k * 3 + 1] * sc, b[k * 3 + 2] * sc, seed + 900, jit);
+        const e = w.f2 - w.f1;
+        if (mode === "veins") return depth * (1 - smoothstep(0, width, e));
+        if (mode === "cells") return depth * Math.sqrt(smoothstep(0, width * 2.5, e));
+        return -depth * (1 - smoothstep(0, 0.55, w.f1)) * smoothstep(0, width, e);
+      });
+    },
+  },
+
+  noise: {
+    type: "noise",
+    name: "Rough Noise",
+    icon: "🪨",
+    blurb: "Natural stone or bark-like roughness. Ridged mode looks like lava rock.",
+    params: [
+      { key: "amount", label: "Amount", type: "range", min: 0, max: 2.5, step: 0.01, default: 0.45, unit: "mm" },
+      { key: "scale", label: "Scale", type: "range", min: 0.5, max: 20, step: 0.1, default: 4, unit: "mm" },
+      { key: "octaves", label: "Detail", type: "range", min: 1, max: 5, step: 1, default: 3 },
+      { key: "stretch", label: "Stretch around", type: "range", min: 0.2, max: 6, step: 0.05, default: 1 },
+      { key: "ridged", label: "Ridged (lava)", type: "toggle", default: false },
+      { key: "seed", label: "Seed", type: "seed", default: 2 },
+    ],
+    apply(ctx, p, region) {
+      const n = simplex(num(p, "seed") + 50);
+      const sc = 1 / num(p, "scale"), amt = num(p, "amount"), oct = num(p, "octaves");
+      const ridged = !!p.ridged, st = num(p, "stretch");
+      displace(ctx, region, (i, j) => {
+        const { s, z, C } = surfaceCoords(ctx, i, j);
+        // wrap the around-coordinate on a circle so the seam is invisible
+        const rr = (C / TAU) * sc / st;
+        const a = (s / C) * TAU;
+        const x = Math.cos(a) * rr, y = Math.sin(a) * rr, zz = z * sc + ctx.prof[j * 2] * 0.7;
+        const v = n.fbm(x, y, zz, oct);
+        if (ridged) return amt * (Math.pow(1 - Math.abs(v), 3) - 0.3);
+        return amt * v;
+      });
+    },
+  },
+
+  glitch: {
+    type: "glitch",
+    name: "Glitch",
+    icon: "📟",
+    blurb: "Digital slices that jump out and shift sideways, like a corrupted 3D file.",
+    params: [
+      { key: "slices", label: "Slices", type: "range", min: 4, max: 120, step: 1, default: 36 },
+      { key: "chance", label: "Glitchiness", type: "range", min: 0, max: 1, step: 0.01, default: 0.45 },
+      { key: "offset", label: "Pop out", type: "range", min: 0, max: 3, step: 0.05, default: 0.7, unit: "mm" },
+      { key: "shift", label: "Side shift", type: "range", min: 0, max: 4, step: 0.05, default: 0.8, unit: "mm" },
+      { key: "seed", label: "Seed", type: "seed", default: 9 },
+    ],
+    apply(ctx, p, region) {
+      const { NU, NV, pos, mask } = ctx;
+      const slices = Math.round(num(p, "slices"));
+      const rnd = mulberry32(num(p, "seed") * 101 + 7);
+      const table = Array.from({ length: slices }, () => ({ on: rnd(), a: rnd(), b: rnd() * 2 - 1 }));
+      const chance = num(p, "chance"), off = num(p, "offset"), sh = num(p, "shift");
+      for (let i = 0; i < NU; i++) {
+        const sl = table[Math.floor((i / NU) * slices) % slices];
+        if (sl.on > chance) continue;
+        const w = region[i];
+        const ct = Math.cos(ctx.theta[i]), st = Math.sin(ctx.theta[i]);
+        for (let j = 0; j < NV; j++) {
+          const k = i * NV + j, q = k * 3;
+          const m = mask[k] * w;
+          pos[q] += ct * off * sl.a * m;
+          pos[q + 1] += st * off * sl.a * m;
+          pos[q + 2] += sh * sl.b * w;
+        }
+      }
+      ctx.touch();
+    },
+  },
+
+  crystal: {
+    type: "crystal",
+    name: "Crystal Facets",
+    icon: "💎",
+    blurb: "Slices the band into flat facets, like a cut gemstone.",
+    params: [
+      { key: "facets", label: "Facets around", type: "range", min: 3, max: 48, step: 1, default: 9 },
+      { key: "rows", label: "Rows", type: "range", min: 1, max: 4, step: 1, default: 2 },
+      { key: "depth", label: "Cut depth", type: "range", min: 0, max: 3, step: 0.02, default: 1.1, unit: "mm" },
+      { key: "bevel", label: "Bevel", type: "range", min: 0, max: 2, step: 0.01, default: 0.45 },
+      { key: "chaos", label: "Chaos", type: "range", min: 0, max: 1, step: 0.01, default: 0.5 },
+      { key: "seed", label: "Seed", type: "seed", default: 5 },
+    ],
+    apply(ctx, p, region) {
+      const { NU, NV, pos, mask, R } = ctx;
+      const F = Math.round(num(p, "facets")), rows = Math.round(num(p, "rows"));
+      const depth = num(p, "depth"), chaos = num(p, "chaos"), bevel = num(p, "bevel");
+      const rnd = mulberry32(num(p, "seed") * 7 + 1);
+      const planes: { nx: number; ny: number; nz: number; h: number }[] = [];
+      for (let r = 0; r < rows; r++) {
+        for (let f = 0; f < F; f++) {
+          const a = ((f + (r % 2) * 0.5) / F) * TAU + (rnd() - 0.5) * chaos * (TAU / F);
+          const tz = (rows === 1 ? 0 : (r / (rows - 1) - 0.5) * 2 * bevel) + (rnd() - 0.5) * chaos * 0.6;
+          const l = Math.hypot(1, tz);
+          const nx = Math.cos(a) / l, ny = Math.sin(a) / l, nz = tz / l;
+          const T = ctx.shape.thickness + (ctx.shape.topThickness - ctx.shape.thickness) * Math.pow((1 + Math.sin(a)) / 2, ctx.shape.topFocus);
+          const rho = R + T - depth * (0.6 + rnd() * chaos * 0.8);
+          const W = ctx.shape.width + (ctx.shape.topWidth - ctx.shape.width) * Math.pow((1 + Math.sin(a)) / 2, ctx.shape.topFocus);
+          const zr = rows === 1 ? 0 : (r / (rows - 1) - 0.5) * W * 0.5;
+          planes.push({ nx, ny, nz, h: rho * (nx * Math.cos(a) + ny * Math.sin(a)) + zr * nz });
+        }
+      }
+      for (let i = 0; i < NU; i++) {
+        const w = region[i];
+        if (w <= 0) continue;
+        const ct = Math.cos(ctx.theta[i]), st = Math.sin(ctx.theta[i]);
+        for (let j = 0; j < NV; j++) {
+          const k = i * NV + j;
+          const m = mask[k] * w;
+          if (m <= 0.001) continue;
+          const q = k * 3;
+          const x = pos[q], y = pos[q + 1], z = pos[q + 2];
+          let s = 0;
+          for (const pl of planes) {
+            const er = ct * pl.nx + st * pl.ny;
+            if (er < 0.25) continue;
+            const over = x * pl.nx + y * pl.ny + z * pl.nz - pl.h;
+            if (over > 0) s = Math.max(s, over / er);
+          }
+          if (s <= 0) continue;
+          const rho = x * ct + y * st;
+          s = Math.min(s, Math.max(0, rho - R - 0.35));
+          pos[q] -= ct * s * m;
+          pos[q + 1] -= st * s * m;
+        }
+      }
+      ctx.touch();
+    },
+  },
+
+  rope: {
+    type: "rope",
+    name: "Rope Braid",
+    icon: "🪢",
+    blurb: "Twisted strands like a rope or a braided cable.",
+    params: [
+      { key: "strands", label: "Strands", type: "range", min: 2, max: 10, step: 1, default: 3 },
+      { key: "twists", label: "Twists", type: "range", min: 2, max: 60, step: 1, default: 14 },
+      { key: "depth", label: "Groove depth", type: "range", min: 0, max: 1.2, step: 0.01, default: 0.4, unit: "mm" },
+      { key: "sharp", label: "Groove sharpness", type: "range", min: 0.3, max: 4, step: 0.05, default: 1.4 },
+    ],
+    apply(ctx, p, region) {
+      const S = num(p, "strands"), K = Math.round(num(p, "twists")), depth = num(p, "depth"), sh = num(p, "sharp");
+      displace(ctx, region, (i, j) => {
+        const g = 0.5 + 0.5 * Math.cos(S * ctx.phi[j] - K * ctx.theta[i]);
+        return -depth * Math.pow(1 - g, sh);
+      });
+    },
+  },
+
+  pattern: {
+    type: "pattern",
+    name: "Engraved Pattern",
+    icon: "🔱",
+    blurb: "A repeating engraved or embossed pattern: knurl, lines, beads, scales, waves or checker.",
+    params: [
+      { key: "mode", label: "Pattern", type: "select", default: "knurl", options: [
+        { value: "knurl", label: "Diamond knurl" }, { value: "lines", label: "Engraved lines" },
+        { value: "dots", label: "Beads (milgrain)" }, { value: "scales", label: "Dragon scales" },
+        { value: "waves", label: "Wave lines" }, { value: "checker", label: "Checkerboard" },
+        { value: "greek", label: "Greek key" },
+      ] },
+      { key: "size", label: "Size", type: "range", min: 0.4, max: 6, step: 0.05, default: 1.4, unit: "mm" },
+      { key: "depth", label: "Depth", type: "range", min: -0.8, max: 0.8, step: 0.01, default: 0.2, unit: "mm" },
+      { key: "slant", label: "Slant", type: "range", min: -60, max: 60, step: 1, default: 0, unit: "°" },
+      { key: "line", label: "Line width", type: "range", min: 0.05, max: 0.5, step: 0.01, default: 0.18 },
+    ],
+    apply(ctx, p, region) {
+      const size = num(p, "size"), depth = num(p, "depth"), lw = num(p, "line");
+      const tan = Math.tan((num(p, "slant") * Math.PI) / 180);
+      const mode = String(p.mode);
+      const fr = (x: number) => x - Math.floor(x);
+      const tri = (x: number) => 1 - Math.abs(2 * fr(x) - 1);
+      displace(ctx, region, (i, j) => {
+        const { s, z, C } = surfaceCoords(ctx, i, j);
+        const count = Math.max(3, Math.round(C / size));
+        const a = (s / C) * count + (z * tan) / size; // periodic around the ring
+        const b = z / size;
+        switch (mode) {
+          case "knurl":
+            return depth * Math.min(tri(a + b), tri(a - b));
+          case "lines":
+            return -depth * smoothstep(1 - lw * 1.4, 1 - lw * 0.6, tri(a));
+          case "dots": {
+            const da = fr(a) - 0.5, db = fr(b + 0.5) - 0.5;
+            const r = Math.hypot(da, db) / 0.45;
+            return depth * Math.sqrt(Math.max(0, 1 - r * r));
+          }
+          case "scales": {
+            // each row of scales overlaps the row below; later rows win
+            let h = 0;
+            const r0 = Math.floor(b);
+            for (let row = r0 - 1; row <= r0 + 1; row++) {
+              const aa = a + (((row % 2) + 2) % 2 ? 0.5 : 0);
+              const la = fr(aa) - 0.5;
+              const lb = b - row; // 0 = scale root, grows toward its rounded tip
+              const r = Math.hypot(la / 0.62, (lb - 0.35) / 0.95);
+              if (r < 1) h = Math.sqrt(1 - r * r) * (0.35 + 0.65 * Math.min(1, Math.max(0, lb + 0.3)));
+            }
+            return depth * 2.2 * h;
+          }
+          case "waves": {
+            const g = tri(b * 1.5 + 0.25 * Math.sin(a * TAU));
+            return -depth * smoothstep(1 - lw * 1.4, 1 - lw * 0.5, g);
+          }
+          case "checker":
+            return (Math.floor(a) + Math.floor(b + 0.5)) % 2 === 0 ? depth : 0;
+          case "greek": {
+            // stylised meander: lines along a with hooks every cell
+            const la = fr(a), lb = fr(b * 0.5 + 0.5);
+            const on =
+              lb < lw || lb > 1 - lw ||
+              (la < lw && lb < 0.75) ||
+              (Math.abs(la - 0.5) < lw / 2 && lb > 0.25) ||
+              (lb > 0.5 - lw / 2 && lb < 0.5 + lw / 2 && la > 0.25 && la < 0.5);
+            return on ? -depth : 0;
+          }
+        }
+        return 0;
+      });
+    },
+  },
+};
+
+export const FILTER_ORDER = [
+  "stamp", "fluid", "melt", "twist", "wave", "crystal", "hammered", "organic", "noise", "ripple", "rope", "pattern", "glitch",
+];
+
+// ---- stamp height maps (rendered from a glyph on a canvas) ----
+interface HeightMap { size: number; data: Float32Array }
+const stampCache = new Map<string, HeightMap | null>();
+
+function stampMap(glyph: string, soft: number, bold: boolean): HeightMap | null {
+  const key = glyph + "|" + soft.toFixed(2) + "|" + bold;
+  if (stampCache.has(key)) return stampCache.get(key)!;
+  if (typeof document === "undefined") return null;
+  const S = 256;
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = S;
+  const g = cv.getContext("2d", { willReadFrequently: true })!;
+  g.fillStyle = "#000";
+  g.fillRect(0, 0, S, S);
+  g.fillStyle = "#fff";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  const len = [...glyph].length;
+  let fontPx = len <= 1 ? S * 0.86 : (S * 1.5) / len;
+  g.font = `${bold ? "800" : "500"} ${fontPx}px "Segoe UI Symbol","Noto Sans Symbols 2","Apple Symbols","DejaVu Sans",system-ui,sans-serif`;
+  const m = g.measureText(glyph);
+  if (m.width > S * 0.92) {
+    fontPx *= (S * 0.92) / m.width;
+    g.font = `${bold ? "800" : "500"} ${fontPx}px system-ui,sans-serif`;
+  }
+  const blur = 1 + soft * 10;
+  const tmp = document.createElement("canvas");
+  tmp.width = tmp.height = S;
+  const tg = tmp.getContext("2d")!;
+  tg.fillStyle = "#fff";
+  tg.textAlign = "center";
+  tg.textBaseline = "middle";
+  tg.font = g.font;
+  tg.fillText(glyph, S / 2, S / 2 + fontPx * 0.04);
+  g.filter = `blur(${blur}px)`;
+  g.drawImage(tmp, 0, 0);
+  g.filter = "none";
+  const img = g.getImageData(0, 0, S, S).data;
+  const data = new Float32Array(S * S);
+  for (let i = 0; i < S * S; i++) data[i] = Math.max(img[i * 4], img[i * 4 + 1], img[i * 4 + 2], img[i * 4 + 3] > 0 ? 0 : 0) / 255;
+  const out = { size: S, data };
+  stampCache.set(key, out);
+  return out;
+}
+
+function sampleMap(m: HeightMap, u: number, v: number) {
+  const S = m.size;
+  const x = Math.min(S - 1.001, Math.max(0, u * (S - 1))), y = Math.min(S - 1.001, Math.max(0, v * (S - 1)));
+  const x0 = Math.floor(x), y0 = Math.floor(y), tx = x - x0, ty = y - y0;
+  const d = m.data;
+  const a = d[y0 * S + x0], b = d[y0 * S + x0 + 1], c = d[(y0 + 1) * S + x0], e = d[(y0 + 1) * S + x0 + 1];
+  return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + e * tx) * ty;
+}

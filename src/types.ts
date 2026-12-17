@@ -1,0 +1,73 @@
+export type ParamValue = number | boolean | string;
+
+export interface FilterInstance {
+  id: string;
+  type: string;
+  enabled: boolean;
+  params: Record<string, ParamValue>;
+}
+
+export interface ShapeParams {
+  profile: string; // preset id, informational
+  innerDiameter: number; // mm
+  width: number; // mm (at bottom of ring)
+  thickness: number; // mm (at bottom of ring)
+  topWidth: number; // mm (at top of ring)
+  topThickness: number; // mm
+  topFocus: number; // how concentrated the top widening is (1 = gradual, 6 = sharp)
+  dome: number; // outer exponent: <1 boxy, 1 round, 2 pointed (knife)
+  innerComfort: number; // inner exponent: small = flat inner, 1 = round comfort fit
+  edge: number; // side exponent: small = square edges, 1 = round
+  concave: number; // 0..1 dish the outer face
+  plateau: number; // 0..1, makes the widened top keep its width (square signet faces)
+  flatTop: number; // mm shaved flat off the top (signet face). 0 = off
+  protectInner: boolean; // filters leave the finger side untouched
+}
+
+export type CutId =
+  | "round" | "oval" | "cushion" | "princess" | "emerald" | "pear" | "marquise" | "trillion" | "baguette"
+  | "asscher" | "cabochon" | "pearl";
+
+export type SettingType = "prong4" | "prong6" | "bezel" | "flush" | "none";
+
+export interface Stone {
+  id: string;
+  cut: CutId;
+  gem: string; // gem preset id
+  color?: string; // optional custom tint (overrides preset)
+  size: number; // girdle width in mm
+  u: number; // around the ring, 0..1 (0.25 = top)
+  v: number; // across the profile, -0.5..0.5 (0 = outer middle)
+  rotation: number; // degrees around the stone's own axis
+  tilt: number; // degrees, tilt across the band
+  lift: number; // mm extra height
+  setting: SettingType;
+  settingMetal: string | null; // null = same as ring
+  mirror: boolean; // also place a mirrored twin
+}
+
+export interface Inlay {
+  id: string;
+  material: string;
+  color?: string;
+  center: number; // -0.5..0.5 across the outer face
+  width: number; // 0..1 fraction of the outer face
+  depth: number; // mm
+  arcCenter: number; // degrees (90 = top)
+  arcSpan: number; // degrees (360 = all around)
+}
+
+export interface MetalChoice {
+  id: string; // metal preset id
+  finish: "polished" | "satin" | "brushed" | "matte";
+  customColor: string | null;
+}
+
+export interface Design {
+  name: string;
+  shape: ShapeParams;
+  filters: FilterInstance[];
+  stones: Stone[];
+  inlays: Inlay[];
+  metal: MetalChoice;
+}

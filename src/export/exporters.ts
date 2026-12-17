@@ -1,0 +1,215 @@
+import * as THREE from "three";
+import { STLExporter } from "three/examples/jsm/exporters/STLExporter.js";
+import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
+import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
+import { strToU8, zipSync } from "fflate";
+import type { Design } from "../types";
+import { buildRing, meshVolume, minWall, type RingBuild, type Resolution } from "../geometry/ring";
+import { buildSetting, girdleHeight } from "../geometry/settings";
+import { caratWeight, getCut } from "../gems/cuts";
+import { gemById, inlayById, metalById, METALS } from "../data/materials";
+import { stoneMatrix } from "../scene/Stones";
+
+export interface ExportParts {
+  build: RingBuild;
+  ring: THREE.BufferGeometry;
+  settings: THREE.BufferGeometry[]; // already in ring space (mm)
+  stones: { geometry: THREE.BufferGeometry; gem: string; color?: string }[];
+  inlays: { geometry: THREE.BufferGeometry; material: string; color?: string }[];
+}
+
+export function buildParts(design: Design, res: Resolution = "export"): ExportParts {
+  const build = buildRing(design, res);
+  const ring = new THREE.BufferGeometry();
+  ring.setAttribute("position", new THREE.BufferAttribute(build.positions, 3));
+  ring.setAttribute("normal", new THREE.BufferAttribute(build.normals, 3));
+  ring.setIndex(new THREE.BufferAttribute(build.index, 1));
+  const settings: THREE.BufferGeometry[] = [];
+  const stones: ExportParts["stones"] = [];
+  for (const s of design.stones) {
+    for (const twin of s.mirror ? [false, true] : [false]) {
+      const m = stoneMatrix(build, s, twin);
+      const set = buildSetting(s);
+      if (set) settings.push(set.applyMatrix4(m));
+      const cut = getCut(s.cut);
+      const g = cut.geometry.clone();
+      g.scale(s.size, s.size, s.size);
+      g.translate(0, girdleHeight(s, cut), 0);
+      g.applyMatrix4(m);
+      stones.push({ geometry: g, gem: s.gem, color: s.color });
+    }
+  }
+  const inlays = build.inlayMeshes.map((im) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(im.positions, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(im.normals, 3));
+    g.setIndex(new THREE.BufferAttribute(im.index, 1));
+    return { geometry: g, material: im.inlay.material, color: im.inlay.color };
+  });
+  return { build, ring, settings, stones, inlays };
+}
+
+const vol = (g: THREE.BufferGeometry) => Math.abs(meshVolume(g.attributes.position.array, g.index ? g.index.array : null));
+
+export interface WeightReport {
+  bandMm3: number;
+  settingsMm3: number;
+  metalMm3: number;
+  grams: number;
+  carats: number;
+  stoneCount: number;
+  minWall: number;
+  dims: { x: number; y: number; z: number };
+  byMetal: { id: string; name: string; grams: number }[];
+}
+
+export function weightReport(design: Design): WeightReport {
+  const parts = buildParts(design, "normal");
+  const bandMm3 = vol(parts.ring);
+  // prongs and bezels sink ~0.6 mm into the band; subtract a small overlap allowance
+  const settingsMm3 = parts.settings.reduce((a, g) => a + vol(g), 0) * 0.88;
+  const metalMm3 = bandMm3 + settingsMm3;
+  const density = metalById(design.metal.id).density;
+  let carats = 0, count = 0;
+  for (const s of design.stones) {
+    const n = s.mirror ? 2 : 1;
+    carats += caratWeight(s.cut, s.size, gemById(s.gem).density) * n;
+    count += n;
+  }
+  const box = new THREE.Box3().setFromBufferAttribute(parts.ring.attributes.position as THREE.BufferAttribute);
+  for (const g of parts.settings) {
+    g.computeBoundingBox();
+    box.union(g.boundingBox!);
+  }
+  const size = box.getSize(new THREE.Vector3());
+  const report: WeightReport = {
+    bandMm3, settingsMm3, metalMm3,
+    grams: (metalMm3 / 1000) * density,
+    carats, stoneCount: count,
+    minWall: minWall(parts.build),
+    dims: { x: size.x, y: size.y, z: size.z },
+    byMetal: METALS.map((m) => ({ id: m.id, name: m.name, grams: (metalMm3 / 1000) * m.density })),
+  };
+  parts.settings.forEach((g) => g.dispose());
+  parts.stones.forEach((s) => s.geometry.dispose());
+  return report;
+}
+
+function download(data: BlobPart, name: string, type: string) {
+  const blob = new Blob([data], { type });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(a.href);
+    a.remove();
+  }, 1000);
+}
+
+const safeName = (d: Design) => (d.name || "ring").replace(/[^\w-]+/g, "_").toLowerCase();
+
+function metalGroup(parts: ExportParts, withStones: boolean) {
+  const group = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial();
+  group.add(new THREE.Mesh(parts.ring, m));
+  parts.settings.forEach((g) => group.add(new THREE.Mesh(g, m)));
+  if (withStones) parts.stones.forEach((s) => group.add(new THREE.Mesh(s.geometry, m)));
+  return group;
+}
+
+export function exportSTL(design: Design, withStones: boolean) {
+  const parts = buildParts(design);
+  const data = new STLExporter().parse(metalGroup(parts, withStones), { binary: true }) as DataView;
+  download(data.buffer as ArrayBuffer, safeName(design) + ".stl", "model/stl");
+}
+
+export function exportOBJ(design: Design, withStones: boolean) {
+  const parts = buildParts(design);
+  const text = new OBJExporter().parse(metalGroup(parts, withStones));
+  download("# Ring Studio export, units: millimetres\n" + text, safeName(design) + ".obj", "text/plain");
+}
+
+export async function exportGLB(design: Design) {
+  const parts = buildParts(design, "high");
+  const group = new THREE.Group();
+  group.name = design.name;
+  group.scale.setScalar(0.001); // glTF uses metres
+  const metal = metalById(design.metal.id);
+  const metalMat = new THREE.MeshStandardMaterial({ color: design.metal.customColor ?? metal.color, metalness: 1, roughness: design.metal.finish === "polished" ? 0.08 : 0.35 });
+  const ring = new THREE.Mesh(parts.ring, metalMat);
+  ring.name = "band";
+  group.add(ring);
+  parts.settings.forEach((g, i) => {
+    const m = new THREE.Mesh(g, metalMat);
+    m.name = "setting_" + i;
+    group.add(m);
+  });
+  parts.stones.forEach((s, i) => {
+    const gem = gemById(s.gem);
+    const g = s.geometry.toNonIndexed();
+    g.computeVertexNormals();
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: s.color ?? gem.color, metalness: 0, roughness: 0.02,
+      transmission: gem.kind === "faceted" ? 1 : 0, ior: Math.min(2.333, gem.ior), thickness: 1,
+    });
+    const m = new THREE.Mesh(g, mat);
+    m.name = `stone_${i}_${gem.id}`;
+    group.add(m);
+  });
+  parts.inlays.forEach((p, i) => {
+    const pr = inlayById(p.material);
+    const m = new THREE.Mesh(p.geometry, new THREE.MeshPhysicalMaterial({ color: p.color ?? pr.color, roughness: pr.roughness, clearcoat: pr.clearcoat ?? 0 }));
+    m.name = "inlay_" + i;
+    group.add(m);
+  });
+  const out = await new GLTFExporter().parseAsync(group, { binary: true });
+  download(out as ArrayBuffer, safeName(design) + ".glb", "model/gltf-binary");
+}
+
+/** 3MF (zip + XML), units mm. One object per closed shell. */
+export function export3MF(design: Design, withStones: boolean) {
+  const parts = buildParts(design);
+  const shells: THREE.BufferGeometry[] = [parts.ring, ...parts.settings, ...(withStones ? parts.stones.map((s) => s.geometry) : [])];
+  let objects = "";
+  let items = "";
+  shells.forEach((g, n) => {
+    const p = g.attributes.position.array;
+    const idx = g.index ? g.index.array : null;
+    const vc = g.attributes.position.count;
+    const verts: string[] = [];
+    for (let i = 0; i < vc; i++) verts.push(`<vertex x="${p[i * 3].toFixed(4)}" y="${p[i * 3 + 1].toFixed(4)}" z="${p[i * 3 + 2].toFixed(4)}"/>`);
+    const tris: string[] = [];
+    const tc = idx ? idx.length / 3 : vc / 3;
+    for (let t = 0; t < tc; t++) {
+      const a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2;
+      tris.push(`<triangle v1="${a}" v2="${b}" v3="${c}"/>`);
+    }
+    const id = n + 1;
+    objects += `<object id="${id}" type="model"><mesh><vertices>${verts.join("")}</vertices><triangles>${tris.join("")}</triangles></mesh></object>`;
+    items += `<item objectid="${id}"/>`;
+  });
+  const model = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Title">${design.name}</metadata><resources>${objects}</resources><build>${items}</build></model>`;
+  const zip = zipSync({
+    "[Content_Types].xml": strToU8(`<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>`),
+    "_rels/.rels": strToU8(`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>`),
+    "3D/3dmodel.model": strToU8(model),
+  });
+  download(zip.buffer as ArrayBuffer, safeName(design) + ".3mf", "model/3mf");
+}
+
+export function saveImage(gl: THREE.WebGLRenderer, name: string) {
+  gl.domElement.toBlob((blob) => {
+    if (blob) download(blob, name.replace(/[^\w-]+/g, "_") + ".png", "image/png");
+  }, "image/png");
+}
+
+export function thumbnail(gl: THREE.WebGLRenderer, size = 320): string {
+  const src = gl.domElement;
+  const c = document.createElement("canvas");
+  const s = Math.min(src.width, src.height);
+  c.width = c.height = size;
+  c.getContext("2d")!.drawImage(src, (src.width - s) / 2, (src.height - s) / 2, s, s, 0, 0, size, size);
+  return c.toDataURL("image/jpeg", 0.82);
+}
