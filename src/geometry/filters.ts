@@ -127,6 +127,17 @@ function displace(ctx: RingCtx, region: Float32Array, fn: (i: number, j: number,
   ctx.touch();
 }
 
+/** How much a plate vertex belongs to the chosen face (front, back or both), from its undeformed normal. */
+function plateSide(ctx: RingCtx, k: number, side: string) {
+  const nz = ctx.baseN[k * 3 + 2];
+  if (side === "front") return smoothstep(0.35, 0.75, nz);
+  if (side === "back") return smoothstep(0.35, 0.75, -nz);
+  return smoothstep(0.35, 0.75, Math.abs(nz));
+}
+const PLATE_SIDE: ParamDef = { key: "side", label: "Side", type: "select", default: "front", only: "plate", options: [
+  { value: "front", label: "Front" }, { value: "back", label: "Back" }, { value: "both", label: "Front and back" },
+] };
+
 /** Arc-length and axial surface coordinates (mm) for pattern style filters. */
 function surfaceCoords(ctx: RingCtx, i: number, j: number) {
   const C = TAU * (ctx.R + ctx.shape.thickness * 0.75);
@@ -432,8 +443,13 @@ export const FILTERS: Record<string, FilterDef> = {
     type: "ripple",
     name: "Ripples",
     icon: "Rp",
-    blurb: "Rhythmic ridges around the band, straight or diagonal.",
+    blurb: "Rhythmic ridges around the band, straight or diagonal. Fine and straight, it makes a fluted band. On pendants and studs: sunburst, lines or rings.",
+    plate: true,
     params: [
+      { key: "style", label: "Style", type: "select", default: "sunburst", only: "plate", options: [
+        { value: "sunburst", label: "Sunburst" }, { value: "lines", label: "Straight lines" }, { value: "rings", label: "Rings" },
+      ] },
+      PLATE_SIDE,
       { key: "count", label: "Ridges", type: "range", min: 3, max: 160, step: 1, default: 36 },
       { key: "amp", label: "Height", type: "range", min: 0, max: 1.5, step: 0.01, default: 0.3, unit: "mm" },
       { key: "angle", label: "Slant", type: "range", min: -70, max: 70, step: 1, default: 30, unit: "°" },
@@ -445,16 +461,37 @@ export const FILTERS: Record<string, FilterDef> = {
       const count = Math.round(num(p, "count")), amp = num(p, "amp");
       const tan = Math.tan((num(p, "angle") * Math.PI) / 180);
       const shape = String(p.shape);
-      displace(ctx, region, (i, j) => {
-        const { z, C } = surfaceCoords(ctx, i, j);
-        const ph = count * ctx.theta[i] + (tan * z * TAU * count) / C;
+      const plate = ctx.plate;
+      const style = String(p.style), side = String(p.side);
+      const ang = (num(p, "angle") * Math.PI) / 180;
+      displace(ctx, region, (i, j, k) => {
+        let ph: number, fade = 1;
+        if (plate) {
+          fade = plateSide(ctx, k, side);
+          if (fade <= 0) return 0;
+          const x = ctx.base[k * 3], y = ctx.base[k * 3 + 1];
+          const r = Math.hypot(x, y), R = ctx.wid[i] / 2;
+          if (style === "lines") ph = ((x * Math.cos(ang) + y * Math.sin(ang)) / plate.W) * count * TAU;
+          else if (style === "rings") ph = (r / Math.max(0.1, R)) * count * TAU * 0.5;
+          else {
+            // rays fade into the centre, where they would crowd together
+            ph = count * ctx.theta[i] + tan * (r / Math.max(0.1, R)) * TAU;
+            fade *= smoothstep(0.08, 0.3, r / Math.max(0.1, R));
+          }
+        } else {
+          const { z, C } = surfaceCoords(ctx, i, j);
+          ph = count * ctx.theta[i] + (tan * z * TAU * count) / C;
+        }
+        return fade * ripple(ph);
+      });
+      function ripple(ph: number) {
         if (shape === "ridge") return amp * (1 - Math.abs(Math.sin(ph / 2)) * 2 + 0.5);
         if (shape === "step") {
           const f = ph / TAU - Math.floor(ph / TAU);
           return amp * (smoothstep(0.0, 0.12, f) - f * 0.6);
         }
         return amp * 0.5 * (1 + Math.sin(ph));
-      });
+      }
     },
   },
 
@@ -672,7 +709,9 @@ export const FILTERS: Record<string, FilterDef> = {
     name: "Engraved Pattern",
     icon: "Ep",
     blurb: "A repeating engraved or embossed pattern: knurl, lines, beads, scales, waves or checker.",
+    plate: true,
     params: [
+      PLATE_SIDE,
       { key: "mode", label: "Pattern", type: "select", default: "knurl", options: [
         { value: "knurl", label: "Diamond knurl" }, { value: "lines", label: "Engraved lines" },
         { value: "dots", label: "Beads (milgrain)" }, { value: "scales", label: "Dragon scales" },
@@ -690,11 +729,25 @@ export const FILTERS: Record<string, FilterDef> = {
       const mode = String(p.mode);
       const fr = (x: number) => x - Math.floor(x);
       const tri = (x: number) => 1 - Math.abs(2 * fr(x) - 1);
-      displace(ctx, region, (i, j) => {
-        const { s, z, C } = surfaceCoords(ctx, i, j);
-        const count = Math.max(3, Math.round(C / size));
-        const a = (s / C) * count + (z * tan) / size; // periodic around the ring
-        const b = z / size;
+      const side = String(p.side);
+      displace(ctx, region, (i, j, k) => {
+        let a: number, b: number, fade = 1;
+        if (ctx.plate) {
+          // flat on the face of a pendant or stud
+          fade = plateSide(ctx, k, side);
+          if (fade <= 0) return 0;
+          const x = ctx.base[k * 3], y = ctx.base[k * 3 + 1];
+          a = (x + y * tan) / size;
+          b = y / size;
+        } else {
+          const { s, z, C } = surfaceCoords(ctx, i, j);
+          const count = Math.max(3, Math.round(C / size));
+          a = (s / C) * count + (z * tan) / size; // periodic around the ring
+          b = z / size;
+        }
+        return fade * cell(a, b);
+      });
+      function cell(a: number, b: number) {
         switch (mode) {
           case "knurl":
             return depth * Math.min(tri(a + b), tri(a - b));
@@ -736,7 +789,7 @@ export const FILTERS: Record<string, FilterDef> = {
           }
         }
         return 0;
-      });
+      }
     },
   },
 };
