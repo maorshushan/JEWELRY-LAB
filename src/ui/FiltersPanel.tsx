@@ -76,6 +76,7 @@ function FilterCard({ f, index, count }: { f: FilterInstance; index: number; cou
       {selected && (
         <div className="filter-body">
           <p className="blurb">{def.blurb}</p>
+          {f.type === "stamp" && <MoveStampToggle />}
           {visible.map((p) => (
             <ParamControl
               key={p.key}
@@ -169,5 +170,14 @@ export function FiltersPanel() {
         </div>
       </Section>
     </div>
+  );
+}
+
+function MoveStampToggle() {
+  const on = useStore((s) => s.ui.moveStamp);
+  return (
+    <button className={"btn" + (on ? " active" : "")} onClick={() => useStore.getState().setUI({ moveStamp: !on })}>
+      {on ? "Done moving" : "Drag it on the piece"}
+    </button>
   );
 }

@@ -13,6 +13,7 @@ export interface UIState {
   photo: boolean; // high-res still being rendered → finest geometry, no overlays
   interacting: boolean; // slider/stone drag in progress → draft geometry
   placing: boolean; // next tap on the band adds a stone
+  moveStamp: boolean; // dragging on the piece moves the selected stamp filter
   showProjects: boolean;
   showMeasure: boolean;
   quality: "auto" | "low" | "high";
@@ -110,6 +111,7 @@ export const useStore = create<Store>((set, get) => ({
     photo: false,
     interacting: false,
     placing: false,
+    moveStamp: false,
     showProjects: false,
     showMeasure: false,
     quality: "auto",

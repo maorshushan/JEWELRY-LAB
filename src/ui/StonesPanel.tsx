@@ -156,11 +156,27 @@ function PaveTool() {
   const closed = !!build && !build.open;
   // on a plate the row follows the outline at a set distance from the centre
   const [ring, setRing] = useState(0.75);
-  const rowV = plate && build ? ring * plateFaceV(build) : v;
+  // keep a plate's row on the face: stones that reach the rounded rim sink into its side
+  const fitRing = useMemo(() => {
+    if (!plate || !build) return ring;
+    const vFace = plateFaceV(build);
+    const r = Math.max(size, size * accent) / 2 + 0.3; // elongated cuts lie along the row
+    for (let k = ring; k > 0; k -= 0.01) {
+      let ok = true;
+      for (let i = 0; i < 48 && ok; i++) {
+        const u = i / 48;
+        const p = sampleSurface(build, u, k * vFace).pos, e = sampleSurface(build, u, vFace).pos;
+        if (Math.hypot(e.x - p.x, e.y - p.y) < r) ok = false;
+      }
+      if (ok) return k;
+    }
+    return 0;
+  }, [plate, build, ring, size, accent]);
+  const rowV = plate && build ? fitRing * plateFaceV(build) : v;
   const table = useMemo(() => (build ? arcTable(build, rowV) : null), [build, rowV]);
   const seq: CutId[] = pattern === "single" ? [cut] : PAVE_PATTERNS.find((p) => p.id === pattern)!.cuts;
   const row = useMemo(() => {
-    if (!table) return { stones: [] as Stone[], count: 0, gap };
+    if (!table) return { stones: [] as Stone[], count: 0, gap, fit: 999 };
     const total = table[table.length - 1];
     const spec = (i: number) => {
       const c = seq[i % seq.length];
@@ -168,6 +184,20 @@ function PaveTool() {
       return { cut: c, size: sz, ...alongRow(c, sz) };
     };
     let n = count, g = gap;
+    // a closed loop (a plate's outline, or a whole band) only holds so many: more would overlap
+    let fit = 999;
+    if (closed) {
+      let used = 0;
+      fit = 0;
+      while (fit < 400) {
+        const e = spec(fit).extent + (fit ? gap : 0);
+        if (used + e + gap > total) break;
+        used += e;
+        fit++;
+      }
+      fit = Math.max(1, fit);
+      n = Math.min(n, fit);
+    }
     if (eternity && closed) {
       // as many whole repeats of the pattern as fit, then share out what's left between the gaps
       const period = seq.reduce((a, _, i) => a + spec(i).extent + gap, 0);
@@ -188,7 +218,7 @@ function PaveTool() {
     const stones = specs.map((sp, i) =>
       makeStone({ cut: sp.cut, size: sp.size, rotation: sp.rotation, setting, u: uAtArc(table, s0 + offs[i] - mid), v: rowV }),
     );
-    return { stones, count: n, gap: g };
+    return { stones, count: n, gap: g, fit };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [table, count, size, gap, center, rowV, setting, pattern, cut, accent, eternity, closed]);
   const markAdded = usePreview(row.stones);
@@ -204,13 +234,13 @@ function PaveTool() {
       {closed && <Toggle label="Full eternity (all the way around)" value={eternity} onChange={setEternity} />}
       {eternity && closed
         ? <p className="hint">{row.count} stones close the circle with {row.gap.toFixed(2)} mm between them.</p>
-        : <Slider label="Stones" value={count} min={2} max={80} step={1} onChange={setCount} />}
+        : <Slider label="Stones" value={Math.min(count, row.fit)} min={1} max={Math.min(80, row.fit)} step={1} onChange={setCount} hint={closed ? `Up to ${row.fit} fit around without overlapping` : undefined} />}
       <Slider label="Stone size" value={size} min={0.8} max={4} step={0.05} unit="mm" onChange={setSize} hint={pattern === "single" ? undefined : "Width of the first cut in the pattern"} />
       {pattern !== "single" && <Slider label="Accent size" value={accent} min={0.5} max={1.8} step={0.01} unit="×" onChange={setAccent} hint="Width of the other cuts, relative to the first" />}
       <Slider label={eternity && closed ? "Smallest gap" : "Gap"} value={gap} min={0} max={3} step={0.05} unit="mm" onChange={setGap} />
       <Slider label="Centered at" value={center} min={0} max={360} step={1} unit="°" onChange={setCenter} />
       {plate
-        ? <Slider label="From the centre" value={ring} min={0} max={0.95} step={0.01} onChange={setRing} hint="0 = the middle, 1 = the edge. Many stones close to the edge make a halo." />
+        ? <Slider label="From the centre" value={ring} min={0} max={0.95} step={0.01} onChange={setRing} hint={fitRing < ring - 0.005 ? `Held at ${fitRing.toFixed(2)} so the stones stay on the face, clear of the rim` : "0 = the middle, 1 = the edge. Many stones close to the edge make a halo."} />
         : <Slider label="Across" value={v} min={-0.45} max={0.45} step={0.01} onChange={setV} />}
       <Select label="Setting" value={setting} options={SETTINGS.map((s) => ({ value: s.id, label: s.name }))} onChange={(x) => setSetting(x as SettingType)} />
       <button className="btn primary" onClick={add}>Add pavé row{row.stones.length ? ` (${row.stones.length})` : ""}</button>
@@ -279,6 +309,100 @@ function scatterOnPlate(build: RingBuild, o: { count: number; min: number; max: 
   return out;
 }
 
+/**
+ * A flower or halo cluster: petals spaced evenly around a centre stone, pointing outwards, with
+ * an optional second ring set between them. On a band the cluster is one flat head touching the
+ * top; on a pendant or stud it lies on the face around the middle.
+ */
+function ClusterTool() {
+  const mutate = useStore((s) => s.mutate);
+  const build = useRuntime((s) => s.build);
+  const plate = !!build?.plate;
+  const [centre, setCentre] = useState<CutId | "none">("round");
+  const [centreSize, setCentreSize] = useState(1.6);
+  const [petals, setPetals] = useState(8);
+  const [petalCut, setPetalCut] = useState<CutId>("pear");
+  const [petalSize, setPetalSize] = useState(2.2);
+  const [outward, setOutward] = useState(true);
+  const [second, setSecond] = useState(true);
+  const [secondCut, setSecondCut] = useState<CutId>("round");
+  const [secondSize, setSecondSize] = useState(0.9);
+  const [gap, setGap] = useState(0.15);
+  const [turn, setTurn] = useState(0);
+  const [u0, setU0] = useState(0.25);
+  const [v0, setV0] = useState(0);
+  const [settingPick, setSetting] = useState<SettingType | null>(null);
+  // a pendant's face can hold them flush; on a band the head stands on prongs
+  const setting: SettingType = settingPick ?? (plate ? "flush" : "prong4");
+  const [gem, setGem] = useState("pinksapphire");
+  const gemOk = GEMS.some((g) => g.id === gem) ? gem : "diamond";
+  const stones = useMemo(() => {
+    if (!build) return [] as Stone[];
+    const out: Stone[] = [];
+    const cR = centre === "none" ? 0 : centreSize / 2;
+    const pLen = petalSize * getCut(petalCut).length;
+    const r1 = cR + gap + pLen / 2;
+    const vFace = plateFaceV(build);
+    // place one stone at distance r and angle a (degrees, 0 = along the band / to the right)
+    const put = (cut: CutId, size: number, r: number, a: number, flip: boolean, g: string) => {
+      const ar = (a * Math.PI) / 180;
+      const dx = r * Math.cos(ar), dz = r * Math.sin(ar);
+      if (plate) {
+        // straight on the face: u is the angle round the middle, v the distance out
+        const ang = Math.atan2(dz, dx);
+        const u = ((ang / (Math.PI * 2)) % 1 + 1) % 1;
+        const e = sampleSurface(build, u, vFace).pos;
+        const v = Math.min(vFace * 0.98, (Math.hypot(dx, dz) / Math.max(0.5, Math.hypot(e.x, e.y))) * vFace);
+        out.push(makeStone({ cut, size, gem: g, setting, u, v: r ? v : 0, rotation: flip ? 180 : 0 }));
+      } else {
+        out.push(makeStone({ cut, size, gem: g, setting, u: u0, v: v0, ox: dx, oz: dz, rotation: 90 - a + (flip ? 180 : 0) }));
+      }
+    };
+    if (centre !== "none") put(centre, centreSize, 0, 0, false, "diamond");
+    for (let k = 0; k < petals; k++) put(petalCut, petalSize, r1, turn + (k * 360) / petals, !outward, gemOk);
+    if (second) {
+      // between the petals, as far out as fits
+      const halfStep = 180 / petals;
+      const sLen = secondSize * getCut(secondCut).length;
+      // clear of the petals' narrower outer halves, and of the centre stone
+      const r2 = Math.max((petalSize * 0.3 + gap + secondSize / 2) / Math.max(0.2, Math.sin((halfStep * Math.PI) / 180)), cR + gap + sLen / 2);
+      for (let k = 0; k < petals; k++) put(secondCut, secondSize, r2, turn + halfStep + (k * 360) / petals, false, "diamond");
+    }
+    return out;
+  }, [build, plate, centre, centreSize, petals, petalCut, petalSize, outward, second, secondCut, secondSize, gap, turn, u0, v0, setting, gemOk]);
+  const markAdded = usePreview(stones);
+  const add = () => {
+    mutate((d) => void d.stones.push(...stones.map((s) => ({ ...s, id: uid() }))));
+    markAdded();
+  };
+  const cutOpts = CUTS.map((c) => ({ value: c.id, label: c.name }));
+  return (
+    <>
+      <p className="hint">Stones repeated around a centre, like a flower or a halo. {plate ? "It sits in the middle of the face." : "On a band it forms one flat head on top."}</p>
+      <Select label="Centre stone" value={centre} options={[{ value: "none", label: "None" }, ...cutOpts]} onChange={(x) => setCentre(x as CutId | "none")} />
+      {centre !== "none" && <Slider label="Centre size" value={centreSize} min={0.8} max={8} step={0.05} unit="mm" onChange={setCentreSize} />}
+      <Slider label="Petals" value={petals} min={3} max={16} step={1} onChange={setPetals} hint="How many times the petal repeats around the centre" />
+      <Select label="Petal cut" value={petalCut} options={cutOpts} onChange={(x) => setPetalCut(x as CutId)} />
+      <Slider label="Petal size" value={petalSize} min={0.6} max={5} step={0.05} unit="mm" onChange={setPetalSize} />
+      <Select label="Petal gem" value={gemOk} options={GEMS.map((g) => ({ value: g.id, label: g.name }))} onChange={setGem} />
+      <Toggle label="Petals point outwards" value={outward} onChange={setOutward} />
+      <Toggle label="Second ring between the petals" value={second} onChange={setSecond} />
+      {second && <>
+        <Select label="Second ring cut" value={secondCut} options={cutOpts} onChange={(x) => setSecondCut(x as CutId)} />
+        <Slider label="Second ring size" value={secondSize} min={0.5} max={4} step={0.05} unit="mm" onChange={setSecondSize} />
+      </>}
+      <Slider label="Gap" value={gap} min={0} max={1.5} step={0.05} unit="mm" onChange={setGap} />
+      <Slider label="Turn" value={turn} min={0} max={360 / petals} step={1} unit="°" onChange={setTurn} />
+      {!plate && <>
+        <Slider label="Around" value={u0 * 360} min={0} max={360} step={1} unit="°" onChange={(x) => setU0(x / 360)} hint="90° is the top" />
+        <Slider label="Across" value={v0} min={-0.4} max={0.4} step={0.01} onChange={setV0} />
+      </>}
+      <Select label="Setting" value={setting} options={SETTINGS.map((s) => ({ value: s.id, label: s.name }))} onChange={(x) => setSetting(x as SettingType)} />
+      <button className="btn primary" onClick={add}>Add cluster ({stones.length})</button>
+    </>
+  );
+}
+
 function ScatterTool() {
   const mutate = useStore((s) => s.mutate);
   const build = useRuntime((s) => s.build);
@@ -289,7 +413,10 @@ function ScatterTool() {
   const [mixGems, setMixGems] = useState(false);
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e6));
   const plate = !!build?.plate;
-  const stones = useMemo(() => scatterStones(build, { count, min, max, spread, mixGems, seed }), [build, count, min, max, spread, mixGems, seed]);
+  // place as many as fit once; the slider then takes the first n, so its top is the real limit
+  const all = useMemo(() => scatterStones(build, { count: 160, min, max, spread, mixGems, seed }), [build, min, max, spread, mixGems, seed]);
+  const fit = Math.max(1, all.length);
+  const stones = useMemo(() => all.slice(0, Math.min(count, fit)), [all, count, fit]);
   const markAdded = usePreview(stones);
   const add = () => {
     mutate((d) => void d.stones.push(...stones.map((s) => ({ ...s, id: uid() }))));
@@ -298,12 +425,11 @@ function ScatterTool() {
   return (
     <>
       <p className="hint">{plate ? "Stones spread over the front of the piece." : "Stones go on the outside of the band, around the top."} The see-through stones show the layout.</p>
-      <Slider label="Stones" value={count} min={2} max={60} step={1} onChange={setCount} />
+      <Slider label="Stones" value={Math.min(count, fit)} min={1} max={fit} step={1} onChange={setCount} hint={`Up to ${fit} fit without touching at these sizes`} />
       <Slider label="Smallest" value={min} min={0.8} max={4} step={0.05} unit="mm" onChange={setMin} />
       <Slider label="Largest" value={max} min={0.8} max={6} step={0.05} unit="mm" onChange={setMax} />
       {!plate && <Slider label="Spread around the top" value={spread} min={20} max={360} step={5} unit="°" onChange={setSpread} />}
       <Toggle label="Rainbow mix" value={mixGems} onChange={setMixGems} />
-      {stones.length < count && <p className="hint">Only {stones.length} fit without touching. {plate ? "Make them smaller or the piece bigger." : "Spread them wider or make them smaller."}</p>}
       <div className="row">
         <button className="btn ghost" onClick={() => setSeed(Math.floor(Math.random() * 1e6))}>Shuffle</button>
         <button className="btn primary" onClick={add}>Scatter stones</button>
@@ -359,6 +485,9 @@ export function StonesPanel() {
       )}
       <Section title="Pavé row" open={false}>
         <PaveTool />
+      </Section>
+      <Section title="Cluster (flower, halo)" open={false}>
+        <ClusterTool />
       </Section>
       <Section title="Scatter (starry night)" open={false}>
         <ScatterTool />

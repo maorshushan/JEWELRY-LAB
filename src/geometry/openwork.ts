@@ -4,6 +4,7 @@
 
 import * as THREE from "three";
 import { TessellateModifier } from "three/examples/jsm/modifiers/TessellateModifier.js";
+import { sampleSDF, stampSDF } from "./stampMask";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { OpenworkParams, ShapeParams } from "../types";
 
@@ -108,16 +109,49 @@ function motifSDF(m: OpenworkParams["motif"], x: number, y: number, reach: numbe
   }
 }
 
+/**
+ * An uploaded or chosen element (SVG, image, symbol or text) as solid metal, repeated round the
+ * middle. Returns a signed distance in frame units (negative inside), or null when it has none.
+ */
+function customMotif(o: OpenworkParams, flat: boolean) {
+  const src = o.glyph === "text" ? String(o.text || "").trim() : o.glyph === "custom" ? String(o.mask || "") : String(o.glyph || "❀");
+  const sdf = src ? stampSDF(src, true) : null;
+  if (!sdf) return null;
+  const N = Math.max(1, Math.round(o.symmetry ?? 1)), step = (Math.PI * 2) / N;
+  const sz = Math.max(0.05, o.elemSize ?? 0.6), off = o.elemOffset ?? 0;
+  const t = ((o.elemTurn ?? 0) * Math.PI) / 180, ct = Math.cos(t), st = Math.sin(t);
+  return (u: number, v0: number) => {
+    // a pendant is seen with +y up; on a band the element's top points along +across
+    const v = flat ? -v0 : v0;
+    let x = u, y = v;
+    if (N > 1 || o.kaleido) {
+      // fold every copy onto the one pointing up (angle measured from straight up)
+      let a = Math.atan2(u, v);
+      if (N > 1) a -= Math.round(a / step) * step;
+      if (o.kaleido) a = Math.abs(a);
+      const r = Math.hypot(u, v);
+      x = r * Math.sin(a);
+      y = r * Math.cos(a);
+    }
+    y -= off;
+    const lx = (x * ct + y * st) / sz, ly = (-x * st + y * ct) / sz;
+    if (Math.abs(lx) > 0.75 || Math.abs(ly) > 0.75) return 0.3 * sz;
+    return -sampleSDF(sdf, lx + 0.5, 0.5 - ly) * sz;
+  };
+}
+
 /** Signed distance in mm: negative inside the metal. */
-export function openworkField(o: OpenworkParams) {
+export function openworkField(o: OpenworkParams & { flat?: boolean }) {
   const sx = o.size / 2, sy = o.across / 2, k = Math.min(sx, sy);
   const w = o.wire / 2;
   // how far the motif reaches: to the frame's inner edge, or right out when there's no frame
   const reach = o.frame === "none" ? 1 : 1 - w / k * 0.2;
+  const custom = o.motif === "custom" ? customMotif(o, !!o.flat) : null;
   return (x: number, y: number) => {
     const u = x / sx, v = y / sy;
     const f = frameSDF(o.frame, u, v);
     const frame = Number.isFinite(f) ? Math.abs(f * k) - w : Infinity;
+    if (custom) return Math.min(frame, custom(x / k, y / k) * k);
     const m = motifSDF(o.motif, u, v, reach) * k;
     // motif lines thicken a little so thin leaves stay printable
     return Math.min(frame, m - Math.max(0, 0.6 * w - 0.25));
@@ -225,50 +259,98 @@ function inside(p: THREE.Vector2, l: Loop) {
 }
 
 /** Outlines with their holes, as three.js shapes. */
-export function shapesOf(loops: Loop[]) {
-  const outers = loops.filter((l) => area(l) > 0).map((l) => ({ l, a: area(l), shape: new THREE.Shape(l) }));
-  for (const hole of loops.filter((l) => area(l) < 0)) {
-    const host = outers.filter((o) => inside(hole[0], o.l)).sort((a, b) => a.a - b.a)[0];
-    if (host) host.shape.holes.push(new THREE.Path([...hole]));
-  }
-  return outers.map((o) => o.shape);
+export function shapesOf(loops: Loop[], minArea = 0) {
+  // slivers (traced where a folded or noisy field just grazes zero) would break the triangulation
+  loops = loops.filter((l) => Math.abs(area(l)) > minArea);
+  // nest by containment rather than trusting each loop's direction: even depth is metal, odd a hole
+  const info = loops.map((l) => ({ l, a: Math.abs(area(l)), depth: 0, parent: -1 }));
+  info.forEach((x, i) => {
+    let best = -1;
+    info.forEach((y, k) => {
+      if (k === i || y.a <= x.a || !inside(x.l[0], y.l)) return;
+      x.depth++;
+      if (best < 0 || y.a < info[best].a) best = k;
+    });
+    x.parent = best;
+  });
+  const shapes = new Map<number, THREE.Shape>();
+  info.forEach((x, i) => {
+    if (x.depth % 2) return;
+    shapes.set(i, new THREE.Shape(area(x.l) > 0 ? x.l : [...x.l].reverse()));
+  });
+  info.forEach((x) => {
+    if (!(x.depth % 2) || x.parent < 0) return;
+    const host = shapes.get(x.parent);
+    if (host) host.holes.push(new THREE.Path(area(x.l) < 0 ? [...x.l] : [...x.l].reverse()));
+  });
+  return [...shapes.values()];
 }
 
 // ---- the solid ----------------------------------------------------------------------------------
 
-const cache = new Map<string, { positions: Float32Array; index: Uint32Array }>();
+const cache = new Map<string, { positions: Float32Array; index: Uint32Array; pieces: number }>();
 
 /**
  * Flat openwork solid in mm: x along the band, y across it, z through it (centred on 0).
  * Cached by its parameters; bending onto the band is done per build.
  */
-function flatOpenwork(o: OpenworkParams, fine: boolean) {
-  const key = JSON.stringify([o.frame, o.motif, o.size, o.across, o.wire, o.thickness, fine]);
+function flatOpenwork(o: OpenworkParams & { flat?: boolean }, fine: boolean) {
+  const key = JSON.stringify([o, fine]);
   const hit = cache.get(key);
   if (hit) return hit;
-  const t = Math.max(0.3, o.thickness);
-  // a bevel can make the cap triangulation fail where strokes nearly touch: back off until closed
-  let out = buildFlat(o, fine, t, 1, 1);
-  for (const [bevel, grid] of [[0.55, 1], [0.25, 1], [1, 0.83], [0.55, 0.71], [0, 1], [0, 0.83]]) {
-    if (isClosed(out.index)) break;
-    out = buildFlat(o, fine, t, bevel, grid);
-  }
+  const out = buildFlat(o, fine, Math.max(0.3, o.thickness));
   if (cache.size > 12) cache.clear();
   cache.set(key, out);
   return out;
 }
 
-function buildFlat(o: OpenworkParams, fine: boolean, t: number, bevel: number, grid: number) {
-  const bs = Math.min(0.2, o.wire * 0.28, t * 0.25) * bevel, bt = Math.min(0.24, t * 0.3) * bevel;
+/**
+ * Trace the outline once, then extrude each separate piece on its own: a bevel can make one
+ * piece's cap triangulation fail where its strokes nearly touch, so that piece backs off to a
+ * smaller bevel (or a simpler outline) while the rest keep theirs.
+ */
+function buildFlat(o: OpenworkParams & { flat?: boolean }, fine: boolean, t: number) {
+  const bs = Math.min(0.2, o.wire * 0.28, t * 0.25), bt = Math.min(0.24, t * 0.3);
   const F = openworkField(o);
-  const h = Math.min(fine ? 0.04 : 0.07, o.wire / 5) * grid;
+  const h = Math.min(fine ? 0.04 : 0.07, o.wire / 5);
   const ex = o.size / 2 + o.wire + h * 2, ey = o.across / 2 + o.wire + h * 2;
   // the bevel grows the outline by bs: trace it that much smaller
   const loops = contours((x, y) => F(x, y) + bs, -ex, -ey, ex, ey, h);
-  const shapes = shapesOf(loops);
+  const shapes = shapesOf(loops, h * h * 3);
+  const parts: { positions: Float32Array; index: Uint32Array }[] = [];
+  for (const shape of shapes) {
+    let done: { positions: Float32Array; index: Uint32Array } | null = null;
+    for (const [bevel, tol] of [[1, 0], [0.55, 0], [0.25, 0], [0, 0], [0.5, h * 0.4], [0, h * 0.6]]) {
+      const sh = tol ? coarser(shape, tol) : shape;
+      const g = extrudePiece(sh, t, bs * bevel, bt * bevel, fine);
+      if (isClosed(g.index)) { done = g; break; }
+    }
+    if (done) parts.push(done);
+  }
+  // join the pieces into one indexed mesh
+  let nv = 0, ni = 0;
+  for (const p of parts) { nv += p.positions.length; ni += p.index.length; }
+  const positions = new Float32Array(nv), index = new Uint32Array(ni);
+  let ov = 0, oi = 0;
+  for (const p of parts) {
+    positions.set(p.positions, ov);
+    for (let k = 0; k < p.index.length; k++) index[oi + k] = p.index[k] + ov / 3;
+    ov += p.positions.length;
+    oi += p.index.length;
+  }
+  return { positions, index, pieces: parts.length };
+}
+
+function coarser(shape: THREE.Shape, tol: number) {
+  const out = new THREE.Shape(simplify(shape.getPoints(), tol));
+  out.holes = shape.holes.map((hl) => new THREE.Path(simplify(hl.getPoints(), tol)));
+  return out;
+}
+
+function extrudePiece(shape: THREE.Shape, t: number, bs: number, bt: number, fine: boolean) {
   const depth = Math.max(0.05, t - 2 * bt);
-  let geom: THREE.BufferGeometry = new THREE.ExtrudeGeometry(shapes, {
-    depth, bevelEnabled: bevel > 0, bevelThickness: bt, bevelSize: bs, bevelSegments: 3, curveSegments: 1, steps: 1,
+  let geom: THREE.BufferGeometry = new THREE.ExtrudeGeometry(shape, {
+    depth, bevelEnabled: bs > 0, bevelThickness: bt, bevelSize: bs, bevelSegments: 3, curveSegments: 1, steps: 1,
   });
   geom.translate(0, 0, -depth / 2);
   geom.deleteAttribute("uv");
@@ -281,6 +363,11 @@ function buildFlat(o: OpenworkParams, fine: boolean, t: number, bevel: number, g
   const out = { positions: new Float32Array(geom.attributes.position.array), index: new Uint32Array(geom.index!.array) };
   geom.dispose();
   return out;
+}
+
+/** How many separate pieces the openwork falls into (0 when it is empty), for warnings. */
+export function openworkPieces(o: OpenworkParams & { flat?: boolean }) {
+  return flatOpenwork(o, false).pieces;
 }
 
 /** Every directed edge has exactly one opposite: the solid is closed. */
@@ -300,7 +387,7 @@ function isClosed(index: Uint32Array) {
 }
 
 /** The centrepiece bent over (or, with R0 null, left flat as a whole pendant) over the top of a band whose centre line at the top has radius R0. */
-export function openworkMesh(o: OpenworkParams, R0: number | null, fine: boolean) {
+export function openworkMesh(o: OpenworkParams & { flat?: boolean }, R0: number | null, fine: boolean) {
   const flat = flatOpenwork(o, fine);
   const n = flat.positions.length / 3;
   let pos = new Float32Array(n * 3);

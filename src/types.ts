@@ -33,7 +33,7 @@ export interface ShapeParams {
 }
 
 export type OpenFrame = "ogee" | "quatrefoil" | "circle" | "diamond" | "hexagon" | "heart" | "none";
-export type OpenMotif = "fleur" | "flower" | "star" | "cross" | "petals" | "none";
+export type OpenMotif = "fleur" | "flower" | "star" | "cross" | "petals" | "custom" | "none";
 
 export interface OpenworkParams {
   enabled: boolean;
@@ -45,6 +45,18 @@ export interface OpenworkParams {
   thickness: number; // mm
   cutBand: boolean; // open the band under the centrepiece, so it can be seen through
   lift: number; // mm above the band's centre line
+  /** motif "custom": a stamp source (a symbol, "text" or "custom" with `mask`), as solid metal */
+  glyph?: string;
+  mask?: string;
+  text?: string;
+  /** copies of the custom element around the middle (1 = just one) */
+  symmetry?: number;
+  /** mirror each copy, like a kaleidoscope: makes fleurs and mandalas */
+  kaleido?: boolean;
+  /** element size and its distance out from the middle, as fractions of the frame; turn in degrees */
+  elemSize?: number;
+  elemOffset?: number;
+  elemTurn?: number;
 }
 
 export type Outline = "circle" | "oval" | "heart" | "drop" | "cushion" | "hexagon" | "shield" | "star" | "bar" | "flower";
@@ -60,6 +72,8 @@ export interface PlateParams {
   fitting: Fitting; // pendants: loop or bail; earrings: post (stud) or hook (drop)
   wire: number; // mm diameter of the loop, bail, post or hook wire
   loopSize: number; // mm inside diameter of the loop / bail
+  fitX?: number; // mm the fitting moves sideways from the centre line
+  fitY?: number; // mm the fitting moves up (a post: from the centre; a loop or hook: from the top)
 }
 
 export type Kind = "ring" | "bracelet" | "hoops" | "pendant" | "earrings";
@@ -86,6 +100,9 @@ export interface Stone {
   setting: SettingType;
   settingMetal: string | null; // null = same as ring
   mirror: boolean; // also place a mirrored twin
+  /** mm offsets in the flat plane touching the surface at (u, v): x along the band, z across. Clusters use these to sit as one flat head. */
+  ox?: number;
+  oz?: number;
 }
 
 export interface Inlay {

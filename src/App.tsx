@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { InstallPrompt } from "./ui/InstallPrompt";
 import { Viewer } from "./scene/Viewer";
 import { StudioPanel } from "./ui/StudioPanel";
@@ -17,7 +17,8 @@ import { thumbnail } from "./export/exporters";
 import { useRuntime } from "./runtime";
 import { surprise } from "./ui/surprise";
 import { designFromHash } from "./storage/share";
-import { kindInfo } from "./data/kinds";
+import { isPlateKind, kindInfo, kindOf } from "./data/kinds";
+import { fittingProblem } from "./geometry/plate";
 import { metalById } from "./data/materials";
 import { STARTERS } from "./data/presets";
 import { Icons, UI } from "./ui/icons";
@@ -93,6 +94,7 @@ function useAutoThumbnail(projectId: string | null) {
 function Editor() {
   const ui = useStore((s) => s.ui);
   const design = useStore((s) => s.design);
+  const fitProblem = useMemo(() => (isPlateKind(kindOf(design)) ? fittingProblem(design.shape) : null), [design]);
   const dirty = useStore((s) => s.dirty);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
@@ -175,6 +177,8 @@ function Editor() {
           <Viewer />
           <div className="stage-overlay top">
             <span className="jl-readout stage-readout"><b>{metalById(design.metal.id).name}</b> {sizeLine}</span>
+            {fitProblem && <span className="pill warn-pill" title={fitProblem}>⚠ The fitting isn't attached: see Shape › Fitting</span>}
+            {ui.moveStamp && <span className="pill glass accent">Drag on the piece to move the stamp · <button className="link" onClick={() => useStore.getState().setUI({ moveStamp: false })}>Done</button></span>}
             {ui.placing && <span className="pill glass accent">Tap the ring to place a stone · <button className="link" onClick={() => useStore.getState().setUI({ placing: false })}>Done</button></span>}
           </div>
           <StudioPanel />

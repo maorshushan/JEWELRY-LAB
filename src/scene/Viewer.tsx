@@ -93,6 +93,45 @@ const D2R = Math.PI / 180;
  * Moves the camera when the Studio panel asks (views, orbit and height sliders, zoom, lens),
  * and reports where it is so the sliders follow when the view is dragged.
  */
+/**
+ * Two-finger twist on a touch screen turns the piece around (the orbit's azimuth), on top of the
+ * usual pinch to zoom and two-finger pan.
+ */
+function TwistRotate() {
+  const { camera, controls, gl } = useThree();
+  useEffect(() => {
+    const el = gl.domElement;
+    let last: number | null = null;
+    const angle = (e: TouchEvent) => Math.atan2(e.touches[1].clientY - e.touches[0].clientY, e.touches[1].clientX - e.touches[0].clientX);
+    const start = (e: TouchEvent) => { last = e.touches.length === 2 ? angle(e) : null; };
+    const move = (e: TouchEvent) => {
+      if (e.touches.length !== 2 || last === null) return;
+      const a = angle(e);
+      let d = a - last;
+      if (d > Math.PI) d -= Math.PI * 2;
+      if (d < -Math.PI) d += Math.PI * 2;
+      last = a;
+      const ctl = controls as unknown as { target: THREE.Vector3; update(): void } | null;
+      if (!ctl || Math.abs(d) > 0.5) return;
+      const off = camera.position.clone().sub(ctl.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), -d);
+      camera.position.copy(ctl.target).add(off);
+      ctl.update();
+    };
+    const end = (e: TouchEvent) => { if (e.touches.length < 2) last = null; };
+    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchmove", move, { passive: true });
+    el.addEventListener("touchend", end, { passive: true });
+    el.addEventListener("touchcancel", end, { passive: true });
+    return () => {
+      el.removeEventListener("touchstart", start);
+      el.removeEventListener("touchmove", move);
+      el.removeEventListener("touchend", end);
+      el.removeEventListener("touchcancel", end);
+    };
+  }, [camera, controls, gl]);
+  return null;
+}
+
 function CameraRig() {
   const { camera, controls } = useThree();
   const cmd = useRuntime((s) => s.camCmd);
@@ -329,6 +368,7 @@ export function Viewer() {
         <Floor />
         <AutoFrame />
         <CameraRig />
+        <TwistRotate />
         <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={8} maxDistance={700} autoRotate={autoRotate} autoRotateSpeed={1.2} />
         <Interaction container={wrapRef} />
         {!low && <Effects />}

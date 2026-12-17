@@ -85,6 +85,38 @@ function gemMaterial(gemId: string, color: string | undefined) {
   });
 }
 
+/**
+ * Studio softboxes: bright panels above the piece and behind the camera, out of the frame. Cut
+ * stones look dark unless something bright sits where their facets reflect, which in a real
+ * studio is exactly what softboxes and white cards are for. Metal picks up long clean highlights.
+ */
+function addSoftboxes(scene: THREE.Scene, bounds: THREE.Box3, camPos: THREE.Vector3, disposables: { dispose(): void }[], stones: boolean) {
+  const c = bounds.getCenter(new THREE.Vector3());
+  const R = Math.max(4, bounds.getSize(new THREE.Vector3()).length() / 2);
+  const level = stones ? 4.2 : 2.6;
+  const panel = (w: number, h: number, pos: THREE.Vector3, k: number) => {
+    const g = new THREE.PlaneGeometry(w, h);
+    const m = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveIntensity: level * k, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(g, m);
+    mesh.name = "softbox";
+    mesh.position.copy(pos);
+    mesh.lookAt(c);
+    scene.add(mesh);
+    disposables.push(g, m);
+  };
+  // overhead, high enough to stay out of the frame
+  panel(R * 4, R * 4, c.clone().add(new THREE.Vector3(0, R * 9, 0)), 1);
+  // two strips behind the camera, up and to either side: the key and fill
+  const dir = camPos.clone().sub(c).setY(0);
+  if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
+  dir.normalize();
+  const dist = Math.max(camPos.distanceTo(c) * 1.35, R * 6);
+  for (const [turn, k] of [[0.75, 1], [-0.85, 0.6]] as const) {
+    const d = dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
+    panel(R * 1.6, R * 4.5, c.clone().addScaledVector(d, dist).add(new THREE.Vector3(0, dist * 0.55, 0)), k);
+  }
+}
+
 /** Build a standalone scene of the piece at export detail, with a floor and the studio light. */
 export async function buildRenderScene(design: Design, light: Lighting, background: RenderBackground, camPos: THREE.Vector3) {
   const env = envOf(light.envId);
@@ -124,6 +156,8 @@ export async function buildRenderScene(design: Design, light: Lighting, backgrou
     scene.background = null;
   }
 
+  addSoftboxes(scene, bounds, camPos, disposables, parts.stones.length > 0);
+
   const tex = await loadHDR(import.meta.env.BASE_URL + env.file);
   tex.mapping = THREE.EquirectangularReflectionMapping;
   scene.environment = tex;
@@ -153,7 +187,7 @@ function makeCamera(view: RenderView, aspect: number, scene: THREE.Scene, dof: R
   // focus on whatever is under the centre of the frame (the ring), else on the orbit target
   const ray = new THREE.Raycaster();
   ray.setFromCamera(new THREE.Vector2(0, 0), cam);
-  const hits = ray.intersectObjects(scene.children.filter((o) => o.name !== "floor"), false);
+  const hits = ray.intersectObjects(scene.children.filter((o) => o.name !== "floor" && o.name !== "softbox"), false);
   cam.focusDistance = hits[0]?.distance ?? cam.position.distanceTo(view.target);
   cam.apertureBlades = 7;
   if (dof === "off") cam.fStop = 1e6;

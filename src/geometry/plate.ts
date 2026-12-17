@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Design, Outline, PlateParams, ShapeParams } from "../types";
 import { FILTERS, regionWeights, type RingCtx } from "./filters";
 import { smoothstep } from "./noise";
-import { openworkMesh, openworkOf } from "./openwork";
+import { openworkField, openworkMesh, openworkOf } from "./openwork";
 import { RESOLUTIONS, defaultsOf, tube, type Resolution, type RingBuild } from "./ring";
 
 /**
@@ -93,6 +93,47 @@ function outlineRadius(o: Outline, W: number, H: number, a: number) {
   return lo;
 }
 
+/** Highest point of the outline above x (mm), for a loop or hook moved sideways. */
+function topAt(o: Outline, W: number, H: number, x: number) {
+  let best = -Infinity, near = Infinity, nearY = 0;
+  for (let k = 0; k <= 720; k++) {
+    const a = (k / 720) * Math.PI; // the upper half
+    const r = outlineRadius(o, W, H, a), px = r * Math.cos(a), py = r * Math.sin(a);
+    if (Math.abs(px - x) < 0.25) best = Math.max(best, py);
+    if (Math.abs(px - x) < near) { near = Math.abs(px - x); nearY = py; }
+  }
+  return Number.isFinite(best) ? best : nearY;
+}
+
+/**
+ * Whether the loop, post or hook actually meets the metal: it can miss when it is moved off the
+ * piece, or when an openwork body has nothing where it attaches. Returns a message, or null.
+ */
+export function fittingProblem(s: ShapeParams): string | null {
+  const p = plateOf(s);
+  if (p.fitting === "none") return null;
+  const H = Math.max(2, s.innerDiameter), W = Math.max(2, p.width);
+  const fx = p.fitX ?? 0, fy = p.fitY ?? 0, wr = Math.max(0.3, p.wire) / 2;
+  const ow = s.openwork?.enabled ? { ...openworkOf(s), size: W, across: H, flat: true } : null;
+  const F = ow ? openworkField(ow) : null;
+  // signed distance-ish: negative inside the metal
+  const metal = (x: number, y: number) => {
+    if (F) return F(x, -y);
+    const r = Math.hypot(x, y), a = Math.atan2(y, x);
+    return r - outlineRadius(p.outline, W, H, a);
+  };
+  if (p.fitting === "post") {
+    if (metal(fx, fy) > -wr * 0.5) return ow ? "The post isn't on the openwork: there is no metal where it sits. Move it onto a line of the frame or motif, or pick a motif with a centre." : "The post is off the piece. Move it back onto the face.";
+    return null;
+  }
+  const y0 = topAt(p.outline, W, H, fx) + fy;
+  let best = Infinity;
+  // the loop dips about 1.2 wire radii into the piece: look from its lowest point down a little
+  for (let k = 0; k <= 16; k++) best = Math.min(best, metal(fx, y0 + wr * 0.5 - (k / 16) * wr * 3.5));
+  if (best > 0) return `The ${p.fitting === "hook" ? "ear hook" : p.fitting === "bail" ? "bail" : "jump ring"} doesn't touch the metal. Move it down or sideways until it meets the piece.`;
+  return null;
+}
+
 /** Outline radius per column, cached by shape and size. */
 const radiusCache = new Map<string, Float32Array>();
 function outlineRadii(o: Outline, W: number, H: number, NU: number) {
@@ -111,8 +152,9 @@ function roundedRadii(ro: Float32Array, E: number, NU: number) {
   let a = new Float32Array(NU);
   for (let i = 0; i < NU; i++) a[i] = Math.max(0.05, ro[i] - E);
   const rf = a.slice();
-  const h = Math.max(1, Math.round(NU / 40));
-  for (let pass = 0; pass < 3; pass++) {
+  // a wide blur: corners (a cushion's, a hexagon's) would otherwise run a crease up the dome
+  const h = Math.max(1, Math.round(NU / 14));
+  for (let pass = 0; pass < 4; pass++) {
     const b = new Float32Array(NU);
     for (let i = 0; i < NU; i++) {
       let sum = 0;
@@ -360,18 +402,19 @@ export function buildPlate(design: Design, res: Resolution, time = 0): RingBuild
   // fittings: a loop or bail for a chain, a post for a stud, a hook for a drop
   const extras: RingBuild["extras"] = [];
   const wr = Math.max(0.3, p.wire) / 2;
-  const top = ro[Math.round(NU / 4) % NU];
+  const fx = p.fitX ?? 0, fy = p.fitY ?? 0;
+  const top = topAt(p.outline, W, H, fx) + fy;
   if (p.fitting === "loop" || p.fitting === "bail") {
     const rc = p.loopSize / 2 + wr;
     const tall = p.fitting === "bail" ? 1.7 : 1;
     const cy = top + rc * tall - wr * 1.2; // dips into the plate so it is joined
     extras.push(loopTube((t) => {
       const a = t * Math.PI * 2;
-      return new THREE.Vector3(0, cy + Math.sin(a) * rc * tall, Math.cos(a) * rc * (p.fitting === "bail" ? 0.8 : 1));
+      return new THREE.Vector3(fx, cy + Math.sin(a) * rc * tall, Math.cos(a) * rc * (p.fitting === "bail" ? 0.8 : 1));
     }, wr, 72, 16));
   } else if (p.fitting === "post") {
     const back = T / 2 + p.backDome;
-    extras.push(tube((t) => new THREE.Vector3(0, 0, -back * 0.3 - t * (back * 0.7 + 10.5)), wr, 24, 16));
+    extras.push(tube((t) => new THREE.Vector3(fx, fy, -back * 0.3 - t * (back * 0.7 + 10.5)), wr, 24, 16));
   } else if (p.fitting === "hook") {
     // a French hook: up from the top, over the ear, and down behind
     const Rh = Math.max(3.5, p.loopSize * 1.2);
@@ -388,12 +431,12 @@ export function buildPlate(design: Design, res: Resolution, time = 0): RingBuild
       new THREE.Vector3(0, y1 - 8, -2 * Rh - 0.6),
       new THREE.Vector3(0, y1 - 13, -2 * Rh - 1.8),
     ]);
-    extras.push(tube((t) => curve.getPoint(t), wr, 120, 14));
+    extras.push(tube((t) => curve.getPoint(t).setX(fx), wr, 120, 14));
   }
   // openwork: a pierced frame and motif the size of the outline takes the place of the solid body
   let bodyless: number | undefined;
   if (s.openwork?.enabled) {
-    const ow = { ...openworkOf(s), size: W, across: H, lift: 0 };
+    const ow = { ...openworkOf(s), size: W, across: H, lift: 0, flat: true };
     extras.unshift(openworkMesh(ow, null, res === "export" || res === "high"));
     bodyless = Math.min(ow.wire, ow.thickness);
   }

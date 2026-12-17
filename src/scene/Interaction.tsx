@@ -24,6 +24,28 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
     let raf = 0;
     let down: { x: number; y: number; t: number; pointer: number } | null = null;
     let touches = 0;
+    let stampDrag: { pointer: number; key: string } | null = null;
+    /** Move the selected stamp filter to where the ray meets the piece. */
+    const moveStampTo = (key: string) => {
+      const hit = hitRingPoint();
+      const st = useStore.getState();
+      const build = useRuntime.getState().build;
+      const fid = st.selectedFilter;
+      if (!hit || !build || !fid) return;
+      st.mutate((d) => {
+        const f = d.filters.find((q) => q.id === fid);
+        if (!f || f.type !== "stamp") return;
+        if (build.plate && build.ctx.plate) {
+          const back = f.params.side === "back";
+          f.params.offsetX = +Math.max(-0.5, Math.min(0.5, ((back ? -1 : 1) * hit.point.x) / build.ctx.plate.W)).toFixed(3);
+          f.params.offsetY = +Math.max(-0.5, Math.min(0.5, hit.point.y / build.ctx.plate.H)).toFixed(3);
+        } else {
+          f.params.angle = Math.round((((hit.u * 360) % 360) + 360) % 360);
+          const j = Math.max(0, Math.min(build.NV - 1, Math.round((((hit.v % 1) + 1) % 1) * build.NV) % build.NV));
+          f.params.across = +Math.max(-0.5, Math.min(0.5, build.ctx.prof[j * 2 + 1] * 0.5)).toFixed(3);
+        }
+      }, key);
+    };
 
     const setRayXY = (x: number, y: number) => {
       const r = gl.domElement.getBoundingClientRect();
@@ -106,6 +128,18 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
       if (!hits.length || hits[0].faceIndex == null) return null;
       return { ...hitToUV(build, hits[0].faceIndex, hits[0].point), distance: hits[0].distance };
     };
+    const hitRingPoint = () => {
+      const mesh = useRuntime.getState().ringMesh;
+      const build = useRuntime.getState().build;
+      if (!mesh || !build) return null;
+      const g = mesh.geometry as any;
+      if (!g.boundsTree) g.computeBoundsTree();
+      raycaster.firstHitOnly = true;
+      const hits = raycaster.intersectObject(mesh, false);
+      raycaster.firstHitOnly = false;
+      if (!hits.length || hits[0].faceIndex == null) return null;
+      return { ...hitToUV(build, hits[0].faceIndex, hits[0].point), point: hits[0].point };
+    };
     const setControls = (on: boolean) => {
       if (controls) (controls as any).enabled = on;
     };
@@ -124,6 +158,14 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
       if (e.button !== 0 && e.pointerType === "mouse") return;
       setRay(e);
       const st = useStore.getState();
+      if (st.ui.moveStamp && st.selectedFilter && hitRingPoint()) {
+        e.stopPropagation();
+        stampDrag = { pointer: e.pointerId, key: "gesture:stamp-" + performance.now() };
+        setControls(false);
+        el.setPointerCapture?.(e.pointerId);
+        moveStampTo(stampDrag.key);
+        return;
+      }
       if (st.ui.placing) {
         const hit = hitRing();
         if (hit) {
@@ -177,6 +219,13 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
       down = { x: e.clientX, y: e.clientY, t: performance.now(), pointer: e.pointerId };
     };
     const onMove = (e: PointerEvent) => {
+      if (stampDrag && e.pointerId === stampDrag.pointer) {
+        e.stopPropagation();
+        e.preventDefault();
+        setRay(e);
+        moveStampTo(stampDrag.key);
+        return;
+      }
       if (drag && e.pointerId === drag.pointer) {
         e.stopPropagation();
         e.preventDefault();
@@ -191,6 +240,11 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
     };
     const onUp = (e: PointerEvent) => {
       if (e.pointerType === "touch") touches = Math.max(0, touches - 1);
+      if (stampDrag && e.pointerId === stampDrag.pointer) {
+        stampDrag = null;
+        setControls(true);
+        return;
+      }
       if (drag && e.pointerId === drag.pointer) {
         if (pending) applyDrag();
         drag = null;

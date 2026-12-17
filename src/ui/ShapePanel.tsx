@@ -1,10 +1,11 @@
 import { useStore } from "../store";
 import { STARTERS, baseShape, basesFor } from "../data/presets";
 import { KINDS, isPlateKind, kindOf } from "../data/kinds";
-import { plateOf } from "../geometry/plate";
-import { Section, Slider, Toggle } from "./controls";
+import { fittingProblem, plateOf } from "../geometry/plate";
+import { Section, Slider, TextInput, Toggle } from "./controls";
 import { describeSize, diameterToUs, usToDiameter } from "../data/sizes";
-import { openworkOf } from "../geometry/openwork";
+import { openworkOf, openworkPieces } from "../geometry/openwork";
+import { StampSourceControl } from "./StampSource";
 import type { Fitting, OpenFrame, OpenMotif, OpenworkParams, Outline, PlateParams, ShapeParams } from "../types";
 
 export function ShapePanel() {
@@ -145,6 +146,7 @@ function PlateControls() {
   const fittings: [Fitting, string, string][] = kind === "pendant"
     ? [["loop", "Jump ring", "A round ring on top for the chain"], ["bail", "Bail", "A wide loop the chain slides through"], ["none", "None", "No fitting: glue-on, charm or to solder yourself"]]
     : [["post", "Stud post", "A straight post behind, for a butterfly back"], ["hook", "Ear hook", "A French hook on top: the shape hangs below the ear"], ["none", "None", "No fitting"]];
+  const problem = fittingProblem(shape);
   const wireLabel = pl.fitting === "post" ? "Post" : pl.fitting === "hook" ? "Hook wire" : "Wire";
   return (
     <>
@@ -182,6 +184,11 @@ function PlateControls() {
         <p className="hint">{fittings.find((f) => f[0] === pl.fitting)?.[2]}</p>
         {pl.fitting !== "none" && <Slider label={wireLabel} value={pl.wire} min={0.6} max={2.5} step={0.05} unit="mm" onChange={(v) => setP("wire", v)} hint={pl.fitting === "post" || pl.fitting === "hook" ? "Standard ear wire is 0.8 mm (20 gauge)" : undefined} />}
         {(pl.fitting === "loop" || pl.fitting === "bail") && <Slider label="Loop size" value={pl.loopSize} min={2} max={10} step={0.1} unit="mm" onChange={(v) => setP("loopSize", v)} hint="Inside; make it wider than your chain's clasp" />}
+        {pl.fitting !== "none" && <>
+          <Slider label={pl.fitting === "post" ? "Post left / right" : "Move sideways"} value={pl.fitX ?? 0} min={-pl.width / 2} max={pl.width / 2} step={0.05} unit="mm" onChange={(v) => setP("fitX", v)} />
+          <Slider label={pl.fitting === "post" ? "Post up / down" : "Move up / down"} value={pl.fitY ?? 0} min={pl.fitting === "post" ? -shape.innerDiameter / 2 : -shape.innerDiameter / 2} max={pl.fitting === "post" ? shape.innerDiameter / 2 : 3} step={0.05} unit="mm" onChange={(v) => setP("fitY", v)} hint={pl.fitting === "post" ? "From the centre of the back" : "From the top of the outline"} />
+        </>}
+        {problem && <p className="warn">{problem}</p>}
         {info.pair && <p className="hint">Earrings are made as a pair: weight and price cover both.</p>}
       </Section>
       <OpenworkSection plate />
@@ -194,7 +201,7 @@ const FRAMES: [OpenFrame, string][] = [
   ["hexagon", "Hexagon"], ["heart", "Heart"], ["none", "No frame"],
 ];
 const MOTIFS: [OpenMotif, string][] = [
-  ["fleur", "Fleur"], ["flower", "Flower"], ["star", "Star"], ["cross", "Cross"], ["petals", "Petals"], ["none", "None"],
+  ["fleur", "Fleur"], ["flower", "Flower"], ["star", "Star"], ["cross", "Cross"], ["petals", "Petals"], ["custom", "Your design"], ["none", "None"],
 ];
 
 /** A pierced frame and motif: on top of a ring or bracelet, or as the whole body of a pendant or earring. */
@@ -202,6 +209,7 @@ function OpenworkSection({ plate }: { plate: boolean }) {
   const shape = useStore((s) => s.design.shape);
   const mutate = useStore((s) => s.mutate);
   const o = openworkOf(shape);
+  const pieces = o.enabled ? openworkPieces(plate ? { ...o, size: plateOf(shape).width, across: shape.innerDiameter, lift: 0, flat: true } : o) : 1;
   const setO = <K extends keyof OpenworkParams>(k: K, v: OpenworkParams[K]) =>
     mutate((d) => {
       d.shape.openwork = { ...openworkOf(d.shape), [k]: v };
@@ -227,6 +235,21 @@ function OpenworkSection({ plate }: { plate: boolean }) {
             <button key={id} className={"chip" + (o.motif === id ? " active" : "")} onClick={() => setO("motif", id)}>{name}</button>
           ))}
         </div>
+        {o.motif === "custom" && <>
+          <StampSourceControl
+            label="Element"
+            value={o.glyph ?? "❀"}
+            mask={o.mask ?? ""}
+            onChange={(patch) => mutate((d) => { d.shape.openwork = { ...openworkOf(d.shape), ...(patch as Partial<OpenworkParams>) }; }, "openwork-glyph")}
+          />
+          {(o.glyph ?? "") === "text" && <TextInput label="Text" value={o.text ?? ""} onChange={(v) => setO("text", v)} />}
+          <p className="hint">Upload an SVG or a black-on-white image (black becomes metal), draw one, or pick a symbol. Repeat it round the middle to make a fleur or a mandala.</p>
+          <Slider label="Copies around the middle" value={o.symmetry ?? 1} min={1} max={16} step={1} onChange={(v) => setO("symmetry", v)} />
+          <Toggle label="Mirror each copy (kaleidoscope)" value={!!o.kaleido} onChange={(v) => setO("kaleido", v)} />
+          <Slider label="Element size" value={o.elemSize ?? 0.6} min={0.1} max={2} step={0.01} onChange={(v) => setO("elemSize", v)} hint="Relative to the frame" />
+          <Slider label="Distance from the middle" value={o.elemOffset ?? 0} min={0} max={1} step={0.01} onChange={(v) => setO("elemOffset", v)} />
+          <Slider label="Turn" value={o.elemTurn ?? 0} min={-180} max={180} step={1} unit="°" onChange={(v) => setO("elemTurn", v)} />
+        </>}
         {!plate && <>
           <Slider label="Length" value={o.size} min={4} max={30} step={0.1} unit="mm" onChange={(v) => setO("size", v)} hint="Along the band" />
           <Slider label="Height" value={o.across} min={3} max={30} step={0.1} unit="mm" onChange={(v) => setO("across", v)} hint="Across the band" />
@@ -237,6 +260,8 @@ function OpenworkSection({ plate }: { plate: boolean }) {
           <Slider label="Lift" value={o.lift} min={-1} max={3} step={0.05} unit="mm" onChange={(v) => setO("lift", v)} hint="Raise it off the band, or sink it in" />
           <Toggle label="Open the band under it" value={o.cutBand} onChange={(v) => setO("cutBand", v)} />
         </>}
+        {pieces === 0 && <p className="warn">Nothing to make: the shape is too small or too thin at this size. Make it bigger or the wire wider.</p>}
+        {pieces > 1 && <p className="warn">It falls into {pieces} separate pieces that wouldn't hold together{plate ? "" : " unless they sit on the band"}. Make the element bigger, move it to touch the frame, or widen the wire.</p>}
         {plate && o.frame === "none" && <p className="hint">Without a frame the motif alone is the piece.</p>}
         {plate && o.motif === "none" && <p className="hint">With no motif nothing joins the centre: a stud post needs one.</p>}
       </>}

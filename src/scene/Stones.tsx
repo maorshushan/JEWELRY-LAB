@@ -18,6 +18,10 @@ export function stoneMatrix(build: RingBuild, stone: Stone, twin: boolean) {
   const x = tangent.clone().addScaledVector(y, -tangent.dot(y)).normalize();
   const z = new THREE.Vector3().crossVectors(x, y).normalize();
   const m = new THREE.Matrix4().makeBasis(x, y, z).setPosition(pos);
+  if (stone.ox || stone.oz) {
+    const p = pos.clone().addScaledVector(x, (twin ? -1 : 1) * (stone.ox ?? 0)).addScaledVector(z, stone.oz ?? 0);
+    m.setPosition(p);
+  }
   const rot = ((twin ? -stone.rotation : stone.rotation) * Math.PI) / 180;
   const tilt = (stone.tilt * Math.PI) / 180;
   m.multiply(new THREE.Matrix4().makeRotationY(rot));

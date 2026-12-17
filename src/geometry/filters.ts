@@ -167,7 +167,10 @@ export const FILTERS: Record<string, FilterDef> = {
       { key: "offsetX", label: "Left / right", type: "range", min: -0.5, max: 0.5, step: 0.01, default: 0, only: "plate" },
       { key: "offsetY", label: "Up / down", type: "range", min: -0.5, max: 0.5, step: 0.01, default: 0, only: "plate" },
       { key: "rotation", label: "Rotation", type: "range", min: -180, max: 180, step: 1, default: 0, unit: "°" },
-      { key: "repeat", label: "Repeat around", type: "range", min: 1, max: 40, step: 1, default: 1, only: "band" },
+      { key: "repeat", label: "Copies along the piece", type: "range", min: 1, max: 40, step: 1, default: 1, only: "band" },
+      { key: "spread", label: "Spread copies over", type: "range", min: 10, max: 360, step: 1, default: 360, unit: "°", only: "band" },
+      { key: "radial", label: "Copies around the middle", type: "range", min: 1, max: 24, step: 1, default: 1, only: "plate" },
+      { key: "mirror", label: "Mirror copy (symmetric)", type: "toggle", default: false },
       { key: "soft", label: "Edge softness", type: "range", min: 0, max: 1, step: 0.01, default: 0.25 },
       { key: "bold", label: "Bold", type: "toggle", default: true },
     ],
@@ -178,50 +181,121 @@ export const FILTERS: Record<string, FilterDef> = {
       const sdf = stampSDF(source, !!p.bold);
       if (!sdf) return;
       const size = Math.max(0.1, num(p, "size")), depth = num(p, "depth"), rep = Math.max(1, Math.round(num(p, "repeat")));
-      // Bevel the edge over a width the mesh can resolve: at least ~2 grid cells, so the
-      // outline is smooth at every resolution (sharper at higher ones), plus the chosen softness.
       const softW = size * (0.006 + num(p, "soft") * 0.12);
-      const { NU, NV, base } = ctx;
+      const { NU, NV, base, mask } = ctx;
       const gap = (a: number, b: number) => Math.hypot(base[a * 3] - base[b * 3], base[a * 3 + 1] - base[b * 3 + 1], base[a * 3 + 2] - base[b * 3 + 2]);
       const rot = (num(p, "rotation") * Math.PI) / 180;
       const cr = Math.cos(rot), sr = Math.sin(rot);
-      if (ctx.plate) {
-        // on a plate the stamp is projected straight onto the front (or back) face
-        const back = p.side === "back";
-        const ox = num(p, "offsetX") * ctx.plate.W, oy = num(p, "offsetY") * ctx.plate.H;
-        const bn = ctx.baseN;
-        displace(ctx, region, (i, j, k) => {
-          const nz = bn[k * 3 + 2] * (back ? -1 : 1);
-          if (nz < 0.2) return 0;
-          // seen from behind, x is mirrored so the engraving reads the right way round
-          const lx = (back ? -1 : 1) * base[k * 3] - ox, ly = base[k * 3 + 1] - oy;
-          const x = (lx * cr + ly * sr) / size, y = (-lx * sr + ly * cr) / size;
-          if (Math.abs(x) > 0.75 || Math.abs(y) > 0.75) return 0;
-          const cell = Math.max(gap(k, ((i + 1) % NU) * NV + j), gap(k, i * NV + Math.min(NV - 1, j + 1)));
-          const bevel = Math.max(softW, cell * 3);
-          const d = sampleSDF(sdf, x + 0.5, 0.5 - y) * size;
-          return depth * smoothstep(-bevel * 0.5, bevel * 0.5, d) * smoothstep(0.2, 0.5, nz);
-        });
-        return;
-      }
+      const mirror = !!p.mirror;
+      /** Signed distance (mm, + inside the stamp) at local stamp coordinates in mm. */
+      const at = (lx: number, ly: number) => {
+        const x = (lx * cr + ly * sr) / size, y = (-lx * sr + ly * cr) / size;
+        if (Math.abs(x) > 0.75 || Math.abs(y) > 0.75) return -size;
+        return sampleSDF(sdf, x + 0.5, 0.5 - y) * size;
+      };
+      const n = NU * NV;
+      const D = new Float32Array(n).fill(-1e9);
+      const cell = new Float32Array(n);
+      const plate = ctx.plate;
+      const back = plate && p.side === "back";
+      const ox = plate ? num(p, "offsetX") * plate.W : 0, oy = plate ? num(p, "offsetY") * plate.H : 0;
+      const radial = plate ? Math.max(1, Math.round(num(p, "radial") || 1)) : 1;
       const a0 = (num(p, "angle") * Math.PI) / 180;
       const across = num(p, "across");
-      displace(ctx, region, (i, j) => {
-        const { z, C } = surfaceCoords(ctx, i, j);
-        const period = TAU / rep;
-        let da = ctx.theta[i] - a0;
-        da = da - Math.round(da / period) * period;
-        // around the ring is +s; flip so text reads correctly from outside
-        const ls = -(da / TAU) * C;
-        const lz = z - across * ctx.wid[i];
-        const x = (ls * cr - lz * sr) / size, y = (ls * sr + lz * cr) / size;
-        if (Math.abs(x) > 0.75 || Math.abs(y) > 0.75) return 0;
-        // local grid spacing (the mesh is much coarser across a wide signet face than around a band)
-        const k = i * NV + j;
-        const cell = Math.max(gap(k, (i + 1 < NU ? i + 1 : i - 1) * NV + j), gap(k, i * NV + ((j + 1) % NV)));
-        const bevel = Math.max(softW, cell * 3);
-        const d = sampleSDF(sdf, x + 0.5, 0.5 - y) * size; // mm, + inside
-        return depth * smoothstep(-bevel * 0.5, bevel * 0.5, d);
+      const spread = (Math.max(1, Math.min(360, num(p, "spread") || 360)) * Math.PI) / 180;
+      for (let i = 0; i < NU; i++) {
+        if (region[i] <= 0) continue;
+        for (let j = 0; j < NV; j++) {
+          const k = i * NV + j;
+          if (mask[k] <= 0) continue;
+          let d: number;
+          if (plate) {
+            const nz = ctx.baseN[k * 3 + 2] * (back ? -1 : 1);
+            if (nz < 0.2) continue;
+            // seen from behind, x is mirrored so the engraving reads the right way round
+            let px = (back ? -1 : 1) * base[k * 3], py = base[k * 3 + 1];
+            if (radial > 1) {
+              // fold every copy round the middle onto the first one
+              const step = TAU / radial, a = Math.atan2(py, px), r = Math.hypot(px, py);
+              const ref = Math.atan2(oy, ox);
+              const f = ref + (a - ref) - Math.round((a - ref) / step) * step;
+              px = r * Math.cos(f);
+              py = r * Math.sin(f);
+            }
+            d = at(px - ox, py - oy);
+            if (mirror) d = Math.max(d, at(-px - ox, py - oy));
+          } else {
+            const { z, C } = surfaceCoords(ctx, i, j);
+            const local = (aRef: number, flip: boolean) => {
+              let da = ctx.theta[i] - aRef;
+              da = da - Math.round(da / TAU) * TAU;
+              if (spread >= TAU - 1e-6) {
+                const period = TAU / rep;
+                da = da - Math.round(da / period) * period;
+              } else if (rep > 1) {
+                // copies spread evenly over an arc centred on the position
+                const step = spread / rep, mid = (rep - 1) / 2;
+                const kk = Math.max(0, Math.min(rep - 1, Math.round(da / step + mid)));
+                da -= (kk - mid) * step;
+              }
+              // around the ring is +s; flip so text reads correctly from outside
+              const ls = -(da / TAU) * C * (flip ? -1 : 1);
+              return at(ls, z - across * ctx.wid[i]);
+            };
+            d = local(a0, false);
+            // the mirror image on the other side of the top (or of the centre line of a plate)
+            if (mirror) d = Math.max(d, local(Math.PI - a0, true));
+          }
+          D[k] = d;
+          const c = plate
+            ? Math.max(gap(k, ((i + 1) % NU) * NV + j), gap(k, i * NV + Math.min(NV - 1, j + 1)))
+            : Math.max(gap(k, (i + 1 < NU ? i + 1 : i - 1) * NV + j), gap(k, i * NV + ((j + 1) % NV)));
+          cell[k] = c;
+        }
+      }
+      // Pull the vertices next to the outline onto it, so the edge follows the shape instead of
+      // stepping along the grid: the stamp reads crisp and smooth at any resolution.
+      const pos = ctx.pos;
+      const moves: [number, number, number, number][] = [];
+      for (let i = 0; i < NU; i++) {
+        if (region[i] <= 0) continue;
+        const ip = plate || !ctx.shape.gap ? (i + 1) % NU : Math.min(NU - 1, i + 1);
+        const im = plate || !ctx.shape.gap ? (i - 1 + NU) % NU : Math.max(0, i - 1);
+        for (let j = 0; j < NV; j++) {
+          const k = i * NV + j;
+          const d = D[k];
+          if (d < -1e8 || Math.abs(d) > cell[k] * 1.2) continue;
+          const jp = plate ? Math.min(NV - 1, j + 1) : (j + 1) % NV, jm = plate ? Math.max(0, j - 1) : (j - 1 + NV) % NV;
+          const a = ip * NV + j, b = im * NV + j, c = i * NV + jp, e = i * NV + jm;
+          if (D[a] < -1e8 || D[b] < -1e8 || D[c] < -1e8 || D[e] < -1e8) continue;
+          const gi = (D[a] - D[b]) / 2, gj = (D[c] - D[e]) / 2;
+          const g2 = gi * gi + gj * gj;
+          if (g2 < 1e-12) continue;
+          let di = (-d * gi) / g2, dj = (-d * gj) / g2;
+          const m = Math.max(Math.abs(di), Math.abs(dj));
+          if (m > 0.45) { di *= 0.45 / m; dj *= 0.45 / m; }
+          moves.push([k, di, dj, d + di * gi + dj * gj]);
+        }
+      }
+      for (const [k, di, dj, dNew] of moves) {
+        const i = Math.floor(k / NV), j = k - i * NV;
+        const ip = plate || !ctx.shape.gap ? (i + 1) % NU : Math.min(NU - 1, i + 1);
+        const im = plate || !ctx.shape.gap ? (i - 1 + NU) % NU : Math.max(0, i - 1);
+        const jp = plate ? Math.min(NV - 1, j + 1) : (j + 1) % NV, jm = plate ? Math.max(0, j - 1) : (j - 1 + NV) % NV;
+        const A = ip * NV + j, B = im * NV + j, Cc = i * NV + jp, E = i * NV + jm;
+        for (let t = 0; t < 3; t++) {
+          const du = (base[A * 3 + t] - base[B * 3 + t]) / 2, dv = (base[Cc * 3 + t] - base[E * 3 + t]) / 2;
+          pos[k * 3 + t] += du * di + dv * dj;
+        }
+        D[k] = dNew;
+      }
+      if (moves.length) ctx.touch();
+      displace(ctx, region, (_i, _j, k) => {
+        const d = D[k];
+        if (d < -1e8) return 0;
+        const bevel = Math.max(softW, cell[k] * 1.6);
+        const w = plate ? smoothstep(0.2, 0.5, ctx.baseN[k * 3 + 2] * (back ? -1 : 1)) : 1;
+        return depth * smoothstep(-bevel * 0.5, bevel * 0.5, d) * w;
       });
     },
   },
