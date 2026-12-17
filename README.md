@@ -13,6 +13,7 @@ A browser-based studio for designing rings, bracelets, earrings and pendants. Sh
 - **Hoop earrings**: hoops (classic, tube, flat, large thin, graduated) and huggies from 6 to 70 mm, with an ear post (0.8 mm by default) across the opening and an oval option. Weight and metal cost cover the pair.
 - **Pendants**: discs (round disc, coin, oval, pebble) and shapes (heart, teardrop, star, flower, hexagon, shield, cushion, vertical bar) from 6 to 60 mm tall. Ten outlines, any width, thickness, front and back dome and edge roundness, and a jump ring or a bail with its own wire and loop size. The Size tab has a size guide and a chain-length guide.
 - **Earrings**: studs (dot, heart, star, flower, hexagon) on a 0.8 mm post, and drops (teardrop, disc, heart, bar) on a French ear hook, from 3 to 40 mm tall, with the same shape controls as pendants. Weight and metal cost cover the pair.
+- **Openwork**: a pierced frame (Talavera ogee, quatrefoil, circle, diamond, hexagon, heart or none) with a motif inside (fleur, flower, star, cross, petals or none), with its length, height, wire, thickness and lift. On a ring or bracelet it sits on top of the band, bent to its curve, and can open the band under it so it shows through; on a pendant or earring it becomes the whole piece, the size of the outline, keeping its loop, post or hook.
 - Pendants and earrings are a solid plate rather than a band. Stamp (on the front or the back, placed anywhere), Milgrain along the outline, Floral Engraving, Ripples (sunburst, straight lines or rings), Engraved Pattern, Liquid Metal, Hammered, Organic Cells and Rough Noise work on them, on the front, the back or both; a pavé row follows the outline, and the starry-night scatter covers the front.
 - All filters, stones, inlays, metals, renders and exports work on rings, bracelets and hoops; renders, exports, metals and stones also work on pendants and earrings. The camera, floor and shadow scale to the size of the piece.
 - **Filter stack**: live and reorderable. Every filter has its own parameters that update in real time, plus a *region*: an angle around (whole ring, top, bottom, sides…) and, on bands, a strip across (whole width, centre strip, both edges, front or back edge):
@@ -68,7 +69,7 @@ npm run build
 
 ```
 src/
-  geometry/   ring mesh (parametric grid), filters, stamp masks (SDF), stone settings, noise
+  geometry/   ring mesh (parametric grid), plates, openwork, filters, stamp masks (SDF), stone settings, noise
   gems/       cut generators and the ray-traced gem shader
   scene/      three.js / react-three-fiber viewer, ring, stones, inlay textures, pointer & touch interaction
   home/       home page (pieces, collections) and the New piece modal
@@ -91,7 +92,7 @@ Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postproces
 ## Roadmap
 
 - One-off engravings on the outside or inside of the band, draggable like stones
-- More filters on pendants and earrings, and inlays (enamel, opal) set into their face
+- Inlays (enamel, opal) set into the face of pendants and earrings, and stones set into openwork
 - Merging stone settings with the band into one solid for casting
 - Running filters in a web worker for smoother editing on slower phones
 

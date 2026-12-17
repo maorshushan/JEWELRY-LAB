@@ -28,6 +28,23 @@ export interface ShapeParams {
   post?: number; // mm diameter of an ear post bridging the gap (hoop earrings); 0 = none
   /** Pendants and stud/drop earrings are a solid plate, not a band. Its height is innerDiameter. */
   plate?: PlateParams;
+  /** a pierced (openwork) centrepiece on top of a ring or bracelet */
+  openwork?: OpenworkParams;
+}
+
+export type OpenFrame = "ogee" | "quatrefoil" | "circle" | "diamond" | "hexagon" | "heart" | "none";
+export type OpenMotif = "fleur" | "flower" | "star" | "cross" | "petals" | "none";
+
+export interface OpenworkParams {
+  enabled: boolean;
+  frame: OpenFrame; // the outline, drawn as a wire
+  motif: OpenMotif; // what fills it, joined to the frame
+  size: number; // mm along the band
+  across: number; // mm across the band
+  wire: number; // mm, width of the frame and the motif's lines
+  thickness: number; // mm
+  cutBand: boolean; // open the band under the centrepiece, so it can be seen through
+  lift: number; // mm above the band's centre line
 }
 
 export type Outline = "circle" | "oval" | "heart" | "drop" | "cushion" | "hexagon" | "shield" | "star" | "bar" | "flower";

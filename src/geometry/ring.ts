@@ -1,6 +1,17 @@
 import * as THREE from "three";
 import { PLATE_KINDS, type Design, type Inlay, type ShapeParams } from "../types";
 import { buildPlate, plateMinWall } from "./plate";
+import { openworkMesh, openworkOf } from "./openwork";
+import type { OpenworkParams } from "../types";
+
+/** Length of band (mm, measured as buildRing measures gaps) to leave out under an openwork centrepiece. */
+function openworkGap(s: ShapeParams, o: OpenworkParams) {
+  const R0 = s.innerDiameter / 2 + s.topThickness / 2;
+  // the band's ends tuck into the frame: stop them a little inside its outer edge
+  const half = o.size / 2 - (o.frame === "none" ? o.wire * 0.8 : o.wire * 0.45);
+  const phi = Math.max(0, half) / R0;
+  return 2 * phi * (s.innerDiameter / 2 + Math.max(s.thickness, 0.3) / 2);
+}
 import { FILTERS, acrossWeights, regionWeights, type RingCtx } from "./filters";
 import { smoothstep } from "./noise";
 
@@ -94,6 +105,8 @@ export interface RingBuild {
   ctx: RingCtx;
   /** a solid plate (pendant, stud): rows run from the front centre (v = 0) to the back centre (v = 0.5) */
   plate?: boolean;
+  /** The body is replaced by extras[0] (an openwork pendant): shown, exported and weighed in its place. Its thinnest part, mm. */
+  bodyless?: number;
 }
 
 const indexCache = new Map<string, Uint32Array>();
@@ -158,7 +171,9 @@ export function thicknessAt(s: ShapeParams, theta: number) {
 
 export function buildRing(design: Design, res: Resolution, time = 0): RingBuild {
   if (design.kind && PLATE_KINDS.includes(design.kind)) return buildPlate(design, res, time);
-  const s = design.shape;
+  const ow = (design.kind ?? "ring") !== "hoops" && design.shape.openwork?.enabled ? openworkOf(design.shape) : null;
+  // an openwork centrepiece can open the band under it, so it can be seen through
+  const s = ow && ow.cutBand && !(design.shape.gap ?? 0) ? { ...design.shape, gap: openworkGap(design.shape, ow), gapAt: 90 } : design.shape;
   const R = s.innerDiameter / 2;
   const [NU, NV] = gridSize(s, res);
   const oval = Math.max(1, s.oval ?? 1);
@@ -366,6 +381,7 @@ export function buildRing(design: Design, res: Resolution, time = 0): RingBuild 
       return new THREE.Vector3(Math.cos(a) * Rm, Math.sin(a) * Rm, 0);
     }, r, 48, 14));
   }
+  if (ow) extras.push(openworkMesh(ow, s.innerDiameter / 2 + s.topThickness / 2, res === "export" || res === "high"));
   return { NU, NV, open, theta0, span, taper, extras, positions: pos, normals, index: gridIndex(NU, NV, open), inlayMeshes, ctx };
 }
 
@@ -568,6 +584,7 @@ export function meshVolume(p: ArrayLike<number>, idx: ArrayLike<number> | null) 
  * outer half (deepest dent) measured from its innermost point. Works after twists too.
  */
 export function minWall(b: RingBuild) {
+  if (b.bodyless !== undefined) return b.bodyless;
   if (b.plate) return plateMinWall(b);
   const { NU, NV, positions: p } = b;
   let min = Infinity;

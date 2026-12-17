@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Design, Outline, PlateParams, ShapeParams } from "../types";
 import { FILTERS, regionWeights, type RingCtx } from "./filters";
 import { smoothstep } from "./noise";
+import { openworkMesh, openworkOf } from "./openwork";
 import { RESOLUTIONS, defaultsOf, tube, type Resolution, type RingBuild } from "./ring";
 
 /**
@@ -389,9 +390,16 @@ export function buildPlate(design: Design, res: Resolution, time = 0): RingBuild
     ]);
     extras.push(tube((t) => curve.getPoint(t), wr, 120, 14));
   }
+  // openwork: a pierced frame and motif the size of the outline takes the place of the solid body
+  let bodyless: number | undefined;
+  if (s.openwork?.enabled) {
+    const ow = { ...openworkOf(s), size: W, across: H, lift: 0 };
+    extras.unshift(openworkMesh(ow, null, res === "export" || res === "high"));
+    bodyless = Math.min(ow.wire, ow.thickness);
+  }
   return {
     NU, NV, open: false, theta0: 0, span: Math.PI * 2, taper: new Float32Array(NU).fill(1), extras,
-    positions: pos, normals, index, inlayMeshes: [], ctx, plate: true,
+    positions: pos, normals, index, inlayMeshes: [], ctx, plate: true, bodyless,
   };
 }
 

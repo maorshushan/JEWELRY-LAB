@@ -4,7 +4,8 @@ import { KINDS, isPlateKind, kindOf } from "../data/kinds";
 import { plateOf } from "../geometry/plate";
 import { Section, Slider, Toggle } from "./controls";
 import { describeSize, diameterToUs, usToDiameter } from "../data/sizes";
-import type { Fitting, Outline, PlateParams, ShapeParams } from "../types";
+import { openworkOf } from "../geometry/openwork";
+import type { Fitting, OpenFrame, OpenMotif, OpenworkParams, Outline, PlateParams, ShapeParams } from "../types";
 
 export function ShapePanel() {
   const shape = useStore((s) => s.design.shape);
@@ -112,6 +113,7 @@ export function ShapePanel() {
         <Slider label="Concave" value={shape.concave} min={0} max={1} step={0.01} onChange={(v) => set("concave", v)} />
         <Toggle label={kind === "hoops" ? "Filters keep inside smooth" : "Filters keep inside smooth (comfort fit)"} value={shape.protectInner} onChange={(v) => set("protectInner", v)} />
       </Section>
+      {kind !== "hoops" && <OpenworkSection plate={false} />}
       </>}
     </div>
   );
@@ -182,6 +184,62 @@ function PlateControls() {
         {(pl.fitting === "loop" || pl.fitting === "bail") && <Slider label="Loop size" value={pl.loopSize} min={2} max={10} step={0.1} unit="mm" onChange={(v) => setP("loopSize", v)} hint="Inside; make it wider than your chain's clasp" />}
         {info.pair && <p className="hint">Earrings are made as a pair: weight and price cover both.</p>}
       </Section>
+      <OpenworkSection plate />
     </>
+  );
+}
+
+const FRAMES: [OpenFrame, string][] = [
+  ["ogee", "Talavera"], ["quatrefoil", "Quatrefoil"], ["circle", "Circle"], ["diamond", "Diamond"],
+  ["hexagon", "Hexagon"], ["heart", "Heart"], ["none", "No frame"],
+];
+const MOTIFS: [OpenMotif, string][] = [
+  ["fleur", "Fleur"], ["flower", "Flower"], ["star", "Star"], ["cross", "Cross"], ["petals", "Petals"], ["none", "None"],
+];
+
+/** A pierced frame and motif: on top of a ring or bracelet, or as the whole body of a pendant or earring. */
+function OpenworkSection({ plate }: { plate: boolean }) {
+  const shape = useStore((s) => s.design.shape);
+  const mutate = useStore((s) => s.mutate);
+  const o = openworkOf(shape);
+  const setO = <K extends keyof OpenworkParams>(k: K, v: OpenworkParams[K]) =>
+    mutate((d) => {
+      d.shape.openwork = { ...openworkOf(d.shape), [k]: v };
+    }, "openwork-" + k);
+  return (
+    <Section title={plate ? "Openwork" : "Openwork centrepiece"} open={o.enabled}>
+      <Toggle label={plate ? "Pierced openwork body" : "Openwork on top"} value={o.enabled} onChange={(v) => setO("enabled", v)} />
+      <p className="hint">
+        {plate
+          ? "The solid body becomes a pierced frame with a motif inside, the size of the piece."
+          : "A pierced frame with a motif inside, set on top of a thin band (Talavera style)."}
+      </p>
+      {o.enabled && <>
+        <div className="sublabel">Frame</div>
+        <div className="chips">
+          {FRAMES.map(([id, name]) => (
+            <button key={id} className={"chip" + (o.frame === id ? " active" : "")} onClick={() => setO("frame", id)}>{name}</button>
+          ))}
+        </div>
+        <div className="sublabel">Motif</div>
+        <div className="chips">
+          {MOTIFS.map(([id, name]) => (
+            <button key={id} className={"chip" + (o.motif === id ? " active" : "")} onClick={() => setO("motif", id)}>{name}</button>
+          ))}
+        </div>
+        {!plate && <>
+          <Slider label="Length" value={o.size} min={4} max={30} step={0.1} unit="mm" onChange={(v) => setO("size", v)} hint="Along the band" />
+          <Slider label="Height" value={o.across} min={3} max={30} step={0.1} unit="mm" onChange={(v) => setO("across", v)} hint="Across the band" />
+        </>}
+        <Slider label="Wire" value={o.wire} min={0.4} max={2} step={0.05} unit="mm" onChange={(v) => setO("wire", v)} hint="Width of the frame and motif lines; 0.6 mm or more casts well" />
+        <Slider label="Thickness" value={o.thickness} min={0.5} max={3} step={0.05} unit="mm" onChange={(v) => setO("thickness", v)} />
+        {!plate && <>
+          <Slider label="Lift" value={o.lift} min={-1} max={3} step={0.05} unit="mm" onChange={(v) => setO("lift", v)} hint="Raise it off the band, or sink it in" />
+          <Toggle label="Open the band under it" value={o.cutBand} onChange={(v) => setO("cutBand", v)} />
+        </>}
+        {plate && o.frame === "none" && <p className="hint">Without a frame the motif alone is the piece.</p>}
+        {plate && o.motif === "none" && <p className="hint">With no motif nothing joins the centre: a stud post needs one.</p>}
+      </>}
+    </Section>
   );
 }

@@ -78,7 +78,7 @@ export function RingModel() {
   const mat = metalMaterialProps(design.metal);
   return (
     <group>
-      <mesh ref={meshRef} geometry={geometry} castShadow receiveShadow name="ring">
+      <mesh ref={meshRef} geometry={geometry} castShadow receiveShadow name="ring" visible={build.bodyless === undefined}>
         <meshPhysicalMaterial {...mat} />
       </mesh>
       {extraGeoms.map((g, k) => (

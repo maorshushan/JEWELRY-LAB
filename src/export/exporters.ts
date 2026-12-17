@@ -27,10 +27,13 @@ export interface ExportParts {
 
 export function buildParts(design: Design, res: Resolution = "export"): ExportParts {
   const build = buildRing(design, res);
+  // an openwork pendant has no solid body: its openwork piece is the body
+  const bodyless = build.bodyless !== undefined;
+  const body = bodyless ? build.extras[0] : build;
   const ring = new THREE.BufferGeometry();
-  ring.setAttribute("position", new THREE.BufferAttribute(build.positions, 3));
-  ring.setAttribute("normal", new THREE.BufferAttribute(build.normals, 3));
-  ring.setIndex(new THREE.BufferAttribute(build.index, 1));
+  ring.setAttribute("position", new THREE.BufferAttribute(body.positions, 3));
+  ring.setAttribute("normal", new THREE.BufferAttribute(body.normals, 3));
+  ring.setIndex(new THREE.BufferAttribute(body.index, 1));
   const settings: THREE.BufferGeometry[] = [];
   const settingMetals: (string | null)[] = [];
   const stones: ExportParts["stones"] = [];
@@ -51,7 +54,8 @@ export function buildParts(design: Design, res: Resolution = "export"): ExportPa
     }
   }
   const inlays = build.inlayMeshes.map((im) => ({ geometry: inlayGeometry(im), material: im.inlay.material, color: im.inlay.color, inlay: im.inlay }));
-  for (const x of build.extras) {
+  const extras = bodyless ? build.extras.slice(1) : build.extras;
+  for (const x of extras) {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(x.positions, 3));
     g.setAttribute("normal", new THREE.BufferAttribute(x.normals, 3));
@@ -59,7 +63,7 @@ export function buildParts(design: Design, res: Resolution = "export"): ExportPa
     settings.push(g);
     settingMetals.push(null);
   }
-  return { build, ring, settings, settingMetals, stones, inlays, extraCount: build.extras.length };
+  return { build, ring, settings, settingMetals, stones, inlays, extraCount: extras.length };
 }
 
 const vol = (g: THREE.BufferGeometry) => Math.abs(meshVolume(g.attributes.position.array, g.index ? g.index.array : null));
