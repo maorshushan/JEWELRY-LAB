@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Design, Outline, PlateParams, ShapeParams } from "../types";
 import { FILTERS, regionWeights, type RingCtx } from "./filters";
 import { smoothstep } from "./noise";
-import { openworkField, openworkMesh, openworkOf } from "./openwork";
+import { openworkField, openworkMesh, openworkOf, openworkPieces } from "./openwork";
 import { RESOLUTIONS, defaultsOf, tube, type Resolution, type RingBuild } from "./ring";
 
 /**
@@ -109,6 +109,15 @@ function topAt(o: Outline, W: number, H: number, x: number) {
  * Whether the loop, post or hook actually meets the metal: it can miss when it is moved off the
  * piece, or when an openwork body has nothing where it attaches. Returns a message, or null.
  */
+/** How many separate pieces a piece's openwork falls into (1 when it is off or in one piece; 0 when empty). */
+export function openworkPiecesOf(s: ShapeParams, plate: boolean) {
+  const o = openworkOf(s);
+  if (!o.enabled) return 1;
+  // on a band left whole under it, every piece rests on the metal
+  if (!plate && !o.cutBand && o.lift <= 0) return Math.min(1, openworkPieces(o));
+  return openworkPieces(plate ? { ...o, size: plateOf(s).width, across: s.innerDiameter, lift: 0, flat: true } : o);
+}
+
 export function fittingProblem(s: ShapeParams): string | null {
   const p = plateOf(s);
   if (p.fitting === "none") return null;

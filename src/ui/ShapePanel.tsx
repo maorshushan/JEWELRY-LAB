@@ -1,10 +1,10 @@
 import { useStore } from "../store";
 import { STARTERS, baseShape, basesFor } from "../data/presets";
 import { KINDS, isPlateKind, kindOf } from "../data/kinds";
-import { fittingProblem, plateOf } from "../geometry/plate";
+import { fittingProblem, openworkPiecesOf, plateOf } from "../geometry/plate";
 import { Section, Slider, TextInput, Toggle } from "./controls";
 import { describeSize, diameterToUs, usToDiameter } from "../data/sizes";
-import { openworkOf, openworkPieces } from "../geometry/openwork";
+import { openworkOf } from "../geometry/openwork";
 import { StampSourceControl } from "./StampSource";
 import type { Fitting, OpenFrame, OpenMotif, OpenworkParams, Outline, PlateParams, ShapeParams } from "../types";
 
@@ -209,7 +209,7 @@ function OpenworkSection({ plate }: { plate: boolean }) {
   const shape = useStore((s) => s.design.shape);
   const mutate = useStore((s) => s.mutate);
   const o = openworkOf(shape);
-  const pieces = o.enabled ? openworkPieces(plate ? { ...o, size: plateOf(shape).width, across: shape.innerDiameter, lift: 0, flat: true } : o) : 1;
+  const pieces = openworkPiecesOf(shape, plate);
   const setO = <K extends keyof OpenworkParams>(k: K, v: OpenworkParams[K]) =>
     mutate((d) => {
       d.shape.openwork = { ...openworkOf(d.shape), [k]: v };
@@ -235,6 +235,8 @@ function OpenworkSection({ plate }: { plate: boolean }) {
             <button key={id} className={"chip" + (o.motif === id ? " active" : "")} onClick={() => setO("motif", id)}>{name}</button>
           ))}
         </div>
+        {pieces === 0 && <p className="warn">Nothing to make: the shape is too small or too thin at this size. Make it bigger or the wire wider.</p>}
+        {pieces > 1 && <p className="warn">It falls into {pieces} separate pieces that wouldn't hold together. Make the element bigger, move it to touch the frame, or widen the wire{plate ? "" : ". Or turn off \"Open the band under it\" so they rest on the band"}.</p>}
         {o.motif === "custom" && <>
           <StampSourceControl
             label="Element"
@@ -260,8 +262,6 @@ function OpenworkSection({ plate }: { plate: boolean }) {
           <Slider label="Lift" value={o.lift} min={-1} max={3} step={0.05} unit="mm" onChange={(v) => setO("lift", v)} hint="Raise it off the band, or sink it in" />
           <Toggle label="Open the band under it" value={o.cutBand} onChange={(v) => setO("cutBand", v)} />
         </>}
-        {pieces === 0 && <p className="warn">Nothing to make: the shape is too small or too thin at this size. Make it bigger or the wire wider.</p>}
-        {pieces > 1 && <p className="warn">It falls into {pieces} separate pieces that wouldn't hold together{plate ? "" : " unless they sit on the band"}. Make the element bigger, move it to touch the frame, or widen the wire.</p>}
         {plate && o.frame === "none" && <p className="hint">Without a frame the motif alone is the piece.</p>}
         {plate && o.motif === "none" && <p className="hint">With no motif nothing joins the centre: a stud post needs one.</p>}
       </>}
