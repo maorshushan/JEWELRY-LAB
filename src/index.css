@@ -222,7 +222,16 @@ input[type="color"] { width: 44px; height: 36px; border: 1px solid var(--line); 
 .modal > header { display: flex; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .modal h2 { margin: 0; font-size: 18px; flex: 1; }
 .modal.measure { width: min(620px, 100%); }
-.modal.measure > p, .modal.measure > .ctl, .modal.measure > .btn, .modal.measure > .row { margin: 12px 18px; }
+.measure-body { overflow-y: auto; min-height: 0; padding-bottom: 12px; }
+.measure-body > p, .measure-body > .ctl, .measure-body > .btn, .measure-body > .row, .measure-controls { margin: 12px 18px; }
+.measure-body > .btn.primary { display: block; width: calc(100% - 36px); }
+.measure-controls { display: flex; align-items: center; gap: 8px; }
+.measure-controls > .btn { flex: none; min-width: 44px; justify-content: center; }
+.measure-stage--card { min-height: 160px; }
+/* upright card: only its top part is shown (matching the width is enough), so everything fits on a phone */
+.measure-stage.measure-stage--portrait { height: clamp(200px, calc(100dvh - 470px), 420px); align-items: flex-start; padding-top: 14px; position: relative; }
+.measure-stage--portrait::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 56px; background: linear-gradient(transparent, var(--chip)); pointer-events: none; }
+.card-shape--portrait { align-items: flex-start; padding-top: 18px; box-sizing: border-box; }
 .measure-stage { height: 320px; display: flex; align-items: center; justify-content: center; background: var(--chip); margin: 0 18px; border-radius: 14px; overflow: hidden; }
 .card-shape { border: 2px solid var(--accent); background: var(--accent-soft); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--accent); font-weight: 700; flex: none; }
 .ring-circle { border: 2px solid var(--accent); border-radius: 50%; background: var(--accent-soft); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 11px; font-weight: 700; color: var(--accent); flex: none; }
@@ -287,6 +296,8 @@ input[type="color"] { width: 44px; height: 36px; border: 1px solid var(--line); 
   .projects main { overflow: visible; }
   .project-grid { grid-template-columns: repeat(2, 1fr); }
   .measure-stage { height: 260px; }
+  .modal.measure { max-height: 100dvh; border-radius: 16px 16px 0 0; }
+  .measure-body > p { font-size: 14px; line-height: 20px; margin: 10px 16px; }
   .num { font-size: 16px; width: 64px; } /* prevents iOS zoom on focus */
   select, .ctl.text input, .design-name { font-size: 16px; }
 }

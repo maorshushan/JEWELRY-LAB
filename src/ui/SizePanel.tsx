@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "../store";
 import { SIZE_TABLE, describeSize } from "../data/sizes";
 import { Section, Slider } from "./controls";
@@ -59,45 +59,77 @@ export function SizePanel() {
   );
 }
 
+const CARD_W = 85.6, CARD_H = 53.98; // ISO/IEC 7810 ID-1 (bank cards, ID cards)
+
+/** A first guess at CSS pixels per millimetre: phones are about 6, desktop monitors about 3.8. */
+function guessPxPerMm() {
+  const saved = Number(localStorage.getItem("rs.pxPerMm"));
+  if (saved) return saved;
+  const phone = Math.min(window.innerWidth, window.innerHeight) < 600 && matchMedia("(pointer: coarse)").matches;
+  return phone ? 6.1 : 96 / 25.4;
+}
+
 export function MeasureModal() {
   const show = useStore((s) => s.ui.showMeasure);
-  const [pxPerMm, setPx] = useState(() => Number(localStorage.getItem("rs.pxPerMm")) || 96 / 25.4 * (window.devicePixelRatio > 1 ? 1.15 : 1));
+  const [pxPerMm, setPx] = useState(guessPxPerMm);
   const [step, setStep] = useState<"card" | "ring">(() => (localStorage.getItem("rs.pxPerMm") ? "ring" : "card"));
   const [dia, setDia] = useState(useStore.getState().design.shape.innerDiameter);
+  const [vw, setVw] = useState(() => window.innerWidth);
+  const [rotated, setRotated] = useState<boolean | null>(null); // null = automatic
+  useEffect(() => {
+    const on = () => setVw(window.innerWidth);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
   if (!show) return null;
   const close = () => useStore.getState().setUI({ showMeasure: false });
-  const cardW = 85.6 * pxPerMm, cardH = 53.98 * pxPerMm;
+  // the stage is the modal width (max 620) minus margins; stand the card up when it doesn't fit lying down
+  const stageW = Math.min(620, vw) - 36 - 16;
+  const portrait = rotated ?? CARD_W * pxPerMm > stageW;
+  const cardW = (portrait ? CARD_H : CARD_W) * pxPerMm, cardH = (portrait ? CARD_W : CARD_H) * pxPerMm;
+  const nudge = (k: number) => setPx((v) => Math.min(12, Math.max(2, +(v * k).toFixed(3))));
   return (
     <div className="modal-backdrop" onClick={close}>
       <div className="modal measure" onClick={(e) => e.stopPropagation()}>
         <header>
           <h2>{step === "card" ? "1 · Calibrate your screen" : "2 · Measure your ring"}</h2>
-          <button className="icon-btn" onClick={close}>✕</button>
+          <button className="icon-btn" onClick={close} aria-label="Close">✕</button>
         </header>
-        {step === "card" ? (
-          <>
-            <p>Hold any bank card (or ID card) against the screen. Drag the slider until the blue rectangle is exactly the size of the card.</p>
-            <div className="measure-stage">
-              <div className="card-shape" style={{ width: cardW, height: cardH }}>85.6 × 54 mm</div>
-            </div>
-            <Slider label="Scale" value={pxPerMm} min={2} max={12} step={0.01} onChange={setPx} />
-            <button className="btn primary" onClick={() => { localStorage.setItem("rs.pxPerMm", String(pxPerMm)); setStep("ring"); }}>Card matches → next</button>
-          </>
-        ) : (
-          <>
-            <p>Lay a ring that fits you on the screen. Adjust until the circle's <b>outer edge</b> touches the <b>inside</b> of the ring.</p>
-            <div className="measure-stage">
-              <div className="ring-circle" style={{ width: dia * pxPerMm, height: dia * pxPerMm }}>
-                <span>{dia.toFixed(1)} mm<br />US {describeSize(dia).us} · EU {describeSize(dia).eu}</span>
+        <div className="measure-body">
+          {step === "card" ? (
+            <>
+              <p>{portrait
+                ? "Hold a bank card or ID card upright against the screen, its top edge on the outline's top edge. Adjust until the outline is exactly as wide as the card."
+                : "Hold a bank card or ID card flat against the screen, over the outline. Adjust until the outline matches the card's edges exactly."}</p>
+              <Slider label="Size" value={pxPerMm} min={2} max={12} step={0.01} onChange={setPx} />
+              <div className="measure-controls">
+                <button className="btn" onClick={() => nudge(1 / 1.003)} aria-label="A little smaller">−</button>
+                <button className="btn" onClick={() => nudge(1.003)} aria-label="A little larger">+</button>
+                <button className="btn ghost" onClick={() => setRotated(!portrait)}>Rotate card</button>
               </div>
-            </div>
-            <Slider label="Inner diameter" value={dia} min={12} max={25} step={0.05} unit="mm" onChange={setDia} />
-            <div className="row">
-              <button className="btn ghost" onClick={() => setStep("card")}>Re-calibrate</button>
-              <button className="btn primary" onClick={() => { useStore.getState().mutate((d) => void (d.shape.innerDiameter = +dia.toFixed(2))); close(); }}>Use this size</button>
-            </div>
-          </>
-        )}
+              <div className={"measure-stage measure-stage--card" + (portrait ? " measure-stage--portrait" : "")} style={portrait ? undefined : { height: cardH + 24 }}>
+                <div className={"card-shape" + (portrait ? " card-shape--portrait" : "")} style={{ width: cardW, height: cardH }}>
+                  <span>{portrait ? "54 mm wide" : "85.6 × 54 mm"}</span>
+                </div>
+              </div>
+              <button className="btn primary" onClick={() => { localStorage.setItem("rs.pxPerMm", String(pxPerMm)); setStep("ring"); }}>The card matches · next</button>
+            </>
+          ) : (
+            <>
+              <p>Lay a ring that fits you on the screen. Adjust until the circle's <b>outer edge</b> touches the <b>inside</b> of the ring.</p>
+              <div className="measure-stage">
+                <div className="ring-circle" style={{ width: dia * pxPerMm, height: dia * pxPerMm }}>
+                  <span>{dia.toFixed(1)} mm<br />US {describeSize(dia).us} · EU {describeSize(dia).eu}</span>
+                </div>
+              </div>
+              <Slider label="Inner diameter" value={dia} min={12} max={25} step={0.05} unit="mm" onChange={setDia} />
+              <div className="row">
+                <button className="btn ghost" onClick={() => setStep("card")}>Re-calibrate</button>
+                <button className="btn primary" onClick={() => { useStore.getState().mutate((d) => void (d.shape.innerDiameter = +dia.toFixed(2))); close(); }}>Use this size</button>
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

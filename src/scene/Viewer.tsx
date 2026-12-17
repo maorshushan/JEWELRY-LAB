@@ -11,6 +11,7 @@ import { RingModel } from "./RingModel";
 import { Stones } from "./Stones";
 import { Interaction } from "./Interaction";
 import { loadHDR } from "./hdr";
+import { sweepGeometry, sweepRotation } from "./sweep";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 (THREE.BufferGeometry.prototype as any).computeBoundsTree = computeBoundsTree;
@@ -53,11 +54,17 @@ function Floor() {
     for (let i = 1; i < p.length; i += 3) if (p[i] < min) min = p[i];
     return min - 0.02;
   }, [build]);
+  const sweep = useMemo(() => sweepGeometry(), []);
+  useEffect(() => () => sweep.dispose(), [sweep]);
+  const sweepRef = useRef<THREE.Mesh>(null);
+  // keep the curved back wall behind the piece as the camera orbits, so there's never a horizon
+  useFrame(({ camera }) => {
+    if (sweepRef.current) sweepRef.current.rotation.y = sweepRotation(camera.position);
+  });
   return (
     <group position={[0, y, 0]}>
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
-        <circleGeometry args={[220, 64]} />
-        <meshStandardMaterial color={env.floor} roughness={0.92} metalness={0} />
+      <mesh ref={sweepRef} geometry={sweep} receiveShadow>
+        <meshStandardMaterial color={env.floor} roughness={0.92} metalness={0} side={THREE.DoubleSide} />
       </mesh>
       <ContactShadows position={[0, 0.02, 0]} scale={60} far={20} blur={2.2} opacity={0.65} resolution={isMobileDevice ? 256 : 512} frames={Infinity} />
     </group>

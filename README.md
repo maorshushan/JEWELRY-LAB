@@ -20,10 +20,10 @@ A browser-based studio for designing rings. Shape a band, stack creative filters
 - **Inlays**: channels of opal, enamel, turquoise, wood, carbon, glow resin and more.
 - **Metals**: 19 alloys with real densities, 4 finishes (polished, satin, brushed, matte), and custom tints.
 - **Weight and cost**: metal weight from the exact mesh volume, a comparison across all metals, total carats, a minimum wall-thickness check, and an optional price per gram.
-- **Sizing**: a US / EU (IL) / UK / JP size chart, a guide to measuring your finger, and an on-screen ring measurer calibrated with a bank card.
+- **Sizing**: a US / EU (IL) / UK / JP size chart, a guide to measuring your finger, and an on-screen ring measurer calibrated with a bank card. On phones the card stands upright, so it fits the screen.
 - **Render (path traced)**: a photo-real image of the current view, like a Blender (Cycles) render. Light bounces between metal, stones and floor; stones refract with their real index of refraction and tint with depth. Choose quality (Draft, Good, Best), size (up to 3600 px), frame (as on screen, square, 4:5, 3:2), depth of field and a studio or transparent background. The image refines progressively, and you can save the PNG at any time.
 - **JEWELRY LAB files (`.jlab`)**: download any piece as a single readable JSON file, like a `.fig` for Figma. Open it again from the home page, or drop it onto the page, on any device. See [docs/file-format.md](docs/file-format.md).
-- **Live view**: studio HDR lighting (5 presets). Gems are ray-traced through their facet planes in a shader, with dispersion, absorption and sparkle bloom.
+- **Live view**: studio HDR lighting (5 presets) on a photo-studio sweep: the floor curves up into a back wall that turns with the camera, so there is never a horizon line. Gems are ray-traced through their facet planes in a shader, with dispersion, absorption and sparkle bloom.
 - **Export**:
   - 3D: STL, 3MF and OBJ (millimetres), and GLB (metres, with materials). The band is a single watertight mesh.
   - Quick photo: PNG at 2K, 4K or 6K (2K and 4K on phones), rendered from the current view with the finest mesh and no selection outline.

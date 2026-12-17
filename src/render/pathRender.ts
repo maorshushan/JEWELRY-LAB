@@ -8,6 +8,7 @@ import { buildParts } from "../export/exporters";
 import { FINISHES, gemById, inlayById, metalById } from "../data/materials";
 import { ENVS } from "../runtime";
 import { loadHDR } from "../scene/hdr";
+import { sweepGeometry, sweepRotation } from "../scene/sweep";
 
 export type RenderFrame = "view" | "square" | "portrait" | "landscape";
 export type RenderDof = "off" | "subtle" | "strong";
@@ -84,7 +85,7 @@ function gemMaterial(gemId: string, color: string | undefined) {
 }
 
 /** Build a standalone scene of the piece at export detail, with a floor and the studio light. */
-export async function buildRenderScene(design: Design, envId: string, background: RenderBackground) {
+export async function buildRenderScene(design: Design, envId: string, background: RenderBackground, camPos: THREE.Vector3) {
   const env = ENVS.find((e) => e.id === envId) ?? ENVS[0];
   const parts = buildParts(design, "export");
   const scene = new THREE.Scene();
@@ -114,8 +115,9 @@ export async function buildRenderScene(design: Design, envId: string, background
 
   const bounds = new THREE.Box3().setFromObject(scene);
   if (background === "studio") {
-    const floorG = new THREE.CircleGeometry(220, 96).rotateX(-Math.PI / 2).translate(0, bounds.min.y - 0.02, 0);
-    add(floorG, new THREE.MeshStandardMaterial({ color: env.floor, roughness: 0.92, metalness: 0 }), "floor");
+    // a studio sweep (floor curving up into a back wall) turned to stand behind the piece: no horizon line
+    const sweepG = sweepGeometry().rotateY(sweepRotation(camPos)).translate(0, bounds.min.y - 0.02, 0);
+    add(sweepG, new THREE.MeshStandardMaterial({ color: env.floor, roughness: 0.92, metalness: 0, side: THREE.DoubleSide }), "floor");
     scene.background = new THREE.Color(env.background);
   } else {
     scene.background = null;
@@ -187,7 +189,7 @@ export async function startRender(
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.setClearColor(0x000000, 0);
 
-  const built = await buildRenderScene(design, envId, opts.background);
+  const built = await buildRenderScene(design, envId, opts.background, view.camera.position);
   if (signal.aborted) {
     built.dispose();
     renderer.dispose();
