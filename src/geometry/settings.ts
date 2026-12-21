@@ -190,7 +190,15 @@ export function buildSettingParts(stone: Stone): THREE.BufferGeometry[] {
     const pr = THREE.MathUtils.clamp(w * 0.075, 0.28, 0.7);
     const elongated = cut.length > 1.15;
     const angles: number[] = [];
-    if (elongated && (stone.cut === "pear" || stone.cut === "marquise")) {
+    if (stone.cut === "pear") {
+      // a V-prong on the point, one at the bottom of the round end, and the rest in mirrored pairs
+      angles.push(Math.PI / 2, -Math.PI / 2);
+      const pairs = (count - 2) / 2;
+      for (let j = 0; j < pairs; j++) {
+        const a = pairs === 1 ? -0.2 : -0.1 - j * 0.75;
+        angles.push(a, Math.PI - a);
+      }
+    } else if (elongated && stone.cut === "marquise") {
       angles.push(Math.PI / 2);
       if (stone.cut === "marquise") angles.push(-Math.PI / 2);
       const rest = count - angles.length;

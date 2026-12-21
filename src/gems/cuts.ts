@@ -45,10 +45,15 @@ const OUTLINES: Partial<Record<CutId, Outline>> = {
   oval: (t) => [0.5 * Math.cos(t), 0.7 * Math.sin(t)],
   cushion: superellipse(3.2, 0.5, 0.55),
   princess: superellipse(14),
+  // a pear: a round end (half a circle) and full, convex shoulders that taper to a point,
+  // 1.6 times as long as it is wide, centred on its length
   pear: (t) => {
     const s = Math.sin(t), c = Math.cos(t);
-    const pinch = s > 0 ? Math.pow(1 - s, 0.75) / Math.max(0.001, Math.sqrt(1 - s * s)) : 1;
-    return [0.5 * c * Math.min(1, pinch), 0.4 * s + 0.12 * (s > 0 ? s : 0) - 0.08];
+    const R = 0.5, L = 1.6, zc = R - L / 2;
+    if (s <= 0) return [R * c, zc + R * s];
+    const u = 1 - Math.abs(1 - (2 * Math.atan2(s, c)) / Math.PI); // 0 at the widest, 1 at the tip
+    const half = R * (Math.cos((Math.PI * u) / 2) + 0.18 * u * Math.sin(Math.PI * u));
+    return [c < 0 ? -half : half, zc + (L - R) * u];
   },
   marquise: (t) => {
     const c = Math.cos(t), s = Math.sin(t);
