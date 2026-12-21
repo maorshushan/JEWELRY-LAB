@@ -151,6 +151,15 @@ function outlineAt(cut: CutGeom, angle: number, scale: number) {
 }
 
 export function buildSetting(stone: Stone): THREE.BufferGeometry | null {
+  const parts = buildSettingParts(stone);
+  if (!parts.length) return null;
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
+/** The closed parts of a stone's setting (prongs, rail, bezel…), each its own solid, in the stone's frame. */
+export function buildSettingParts(stone: Stone): THREE.BufferGeometry[] {
   const cut = getCut(stone.cut);
   const w = stone.size;
   const gy = girdleHeight(stone, cut);
@@ -207,12 +216,9 @@ export function buildSetting(stone: Stone): THREE.BufferGeometry | null {
     // peg cup
     parts.push(outlineWall(outline, 0.32, 0.25, -0.5, gy - w * 0.38, 0));
   }
-  if (!parts.length) return null;
   for (const p of parts) {
     if (p.attributes.uv) p.deleteAttribute("uv");
     if (!p.index) p.setIndex([...Array(p.attributes.position.count).keys()]);
   }
-  const merged = mergeGeometries(parts, false);
-  parts.forEach((p) => p.dispose());
-  return merged;
+  return parts;
 }

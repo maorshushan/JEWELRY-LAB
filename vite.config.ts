@@ -56,6 +56,8 @@ export default defineConfig({
       },
     }),
   ],
+  // Manifold ships its own WebAssembly loader: serve it as is rather than pre-bundling it
+  optimizeDeps: { exclude: ['manifold-3d'] },
   base: './',
   server: { host: '127.0.0.1', port: 5173 },
 })

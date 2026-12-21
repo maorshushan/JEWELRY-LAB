@@ -130,25 +130,50 @@ function download(data: BlobPart, name: string, type: string) {
 
 const safeName = (d: Design) => (d.name || "ring").replace(/[^\w-]+/g, "_").toLowerCase();
 
-function metalGroup(parts: ExportParts, withStones: boolean) {
+/** What a 3D print/CAD export holds. */
+export type ExportMode = "metal" | "all" | "stones";
+
+/**
+ * The named closed shells of an export. The metal is one merged solid (band, settings and extra
+ * parts unioned), with a seat and light hole cut for every stone when `seats` is set, as casting
+ * files are. Stones come as separate shells, for setting them in the wax or for rendering.
+ */
+export async function exportShells(design: Design, mode: ExportMode, seats: boolean) {
+  const parts = buildParts(design);
+  const shells: { name: string; geometry: THREE.BufferGeometry }[] = [];
+  if (mode !== "stones") {
+    const { metalSolid } = await import("./solid");
+    const { geometry, loose } = await metalSolid(design, parts, seats && parts.stones.length > 0);
+    shells.push({ name: "Metal", geometry });
+    loose.forEach((g, i) => shells.push({ name: "Metal part " + (i + 2), geometry: g }));
+  }
+  if (mode !== "metal") parts.stones.forEach((st, i) => shells.push({ name: `Stone ${i + 1} (${gemById(st.gem).name})`, geometry: st.geometry }));
+  return shells;
+}
+
+const suffix = (mode: ExportMode) => (mode === "stones" ? "_stones" : mode === "all" ? "_with_stones" : "");
+
+function shellGroup(shells: { name: string; geometry: THREE.BufferGeometry }[]) {
   const group = new THREE.Group();
   const m = new THREE.MeshStandardMaterial();
-  group.add(new THREE.Mesh(parts.ring, m));
-  parts.settings.forEach((g) => group.add(new THREE.Mesh(g, m)));
-  if (withStones) parts.stones.forEach((s) => group.add(new THREE.Mesh(s.geometry, m)));
+  for (const s of shells) {
+    const mesh = new THREE.Mesh(s.geometry, m);
+    mesh.name = s.name.replace(/[^\w-]+/g, "_");
+    group.add(mesh);
+  }
   return group;
 }
 
-export function exportSTL(design: Design, withStones: boolean) {
-  const parts = buildParts(design);
-  const data = new STLExporter().parse(metalGroup(parts, withStones), { binary: true }) as DataView;
-  download(data.buffer as ArrayBuffer, safeName(design) + ".stl", "model/stl");
+export async function exportSTL(design: Design, mode: ExportMode, seats = true) {
+  const shells = await exportShells(design, mode, seats);
+  const data = new STLExporter().parse(shellGroup(shells), { binary: true }) as DataView;
+  download(data.buffer as ArrayBuffer, safeName(design) + suffix(mode) + ".stl", "model/stl");
 }
 
-export function exportOBJ(design: Design, withStones: boolean) {
-  const parts = buildParts(design);
-  const text = new OBJExporter().parse(metalGroup(parts, withStones));
-  download("# JEWELRY LAB export, units: millimetres\n" + text, safeName(design) + ".obj", "text/plain");
+export async function exportOBJ(design: Design, mode: ExportMode, seats = true) {
+  const shells = await exportShells(design, mode, seats);
+  const text = new OBJExporter().parse(shellGroup(shells));
+  download("# JEWELRY LAB export, units: millimetres\n" + text, safeName(design) + suffix(mode) + ".obj", "text/plain");
 }
 
 /** The piece as a three.js group with simple real-time materials, in mm (for glTF, USDZ and AR). */
@@ -211,12 +236,12 @@ export async function usdzBlob(design: Design, zoom = 1) {
 }
 
 /** 3MF (zip + XML), units mm. One object per closed shell. */
-export function export3MF(design: Design, withStones: boolean) {
-  const parts = buildParts(design);
-  const shells: THREE.BufferGeometry[] = [parts.ring, ...parts.settings, ...(withStones ? parts.stones.map((s) => s.geometry) : [])];
+export async function export3MF(design: Design, mode: ExportMode, seats = true) {
+  const shells = await exportShells(design, mode, seats);
+  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
   let objects = "";
   let items = "";
-  shells.forEach((g, n) => {
+  shells.forEach(({ geometry: g, name }, n) => {
     const p = g.attributes.position.array;
     const idx = g.index ? g.index.array : null;
     const vc = g.attributes.position.count;
@@ -229,16 +254,16 @@ export function export3MF(design: Design, withStones: boolean) {
       tris.push(`<triangle v1="${a}" v2="${b}" v3="${c}"/>`);
     }
     const id = n + 1;
-    objects += `<object id="${id}" type="model"><mesh><vertices>${verts.join("")}</vertices><triangles>${tris.join("")}</triangles></mesh></object>`;
+    objects += `<object id="${id}" type="model" name="${esc(name)}"><mesh><vertices>${verts.join("")}</vertices><triangles>${tris.join("")}</triangles></mesh></object>`;
     items += `<item objectid="${id}"/>`;
   });
-  const model = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Title">${design.name}</metadata><resources>${objects}</resources><build>${items}</build></model>`;
+  const model = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Title">${esc(design.name)}</metadata><resources>${objects}</resources><build>${items}</build></model>`;
   const zip = zipSync({
     "[Content_Types].xml": strToU8(`<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>`),
     "_rels/.rels": strToU8(`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>`),
     "3D/3dmodel.model": strToU8(model),
   });
-  download(zip.buffer as ArrayBuffer, safeName(design) + ".3mf", "model/3mf");
+  download(zip.buffer as ArrayBuffer, safeName(design) + suffix(mode) + ".3mf", "model/3mf");
 }
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));

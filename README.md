@@ -45,7 +45,10 @@ A browser-based studio for designing rings, bracelets, earrings and pendants. Sh
 - **Studio panel** (the sun button on the view): lighting and camera, apart from the design tabs. Light: 5 setups, light angle (turns the lights around the piece to move the reflections), brightness and sparkle glow. Camera: Front, ¾, Side, Top, Back and Below views with a smooth move, orbit, height and zoom sliders that follow the view as you drag it, lenses from 18 to 200 mm (wide, normal, portrait, macro) that keep the piece the same size, Fit, and the turntable. Lighting settings are remembered, and renders and photos use them.
 - **Live view**: studio HDR lighting (5 presets) on a photo-studio sweep: the floor curves up into a back wall that turns with the camera, so there is never a horizon line. Orbit below the floor to see the underside of the piece: the floor and its shadow fade away. Gems are ray-traced through their facet planes in a shader, with dispersion, absorption and sparkle bloom.
 - **Export**:
-  - 3D: STL, 3MF and OBJ (millimetres), and GLB (metres, with materials). The band is a single watertight mesh.
+  - 3D: STL, 3MF and OBJ (millimetres), and GLB (metres, with materials and stones). Choose what goes in the STL, 3MF or OBJ file:
+    - *Metal only (for casting)*, the default: the band, prongs, bezels and extra parts merged into one watertight solid, with a seat cut for every stone and a light hole under it. Prong seats are notches that follow the stone; bezel and flush seats open straight up so the stone drops in before the setter closes the metal over it. Seats can be turned off.
+    - *Metal + stones in one file*: the same metal with each stone as its own closed shell, for rendering or checking the fit.
+    - *Stones as a separate file*: only the stones, in place.
   - Quick photo: PNG at 2K, 4K or 6K (2K and 4K on phones), rendered from the current view with the finest mesh and no selection outline.
 - **Projects**: saved locally in the browser (IndexedDB) and organised into collections. Includes automatic thumbnails, backup and restore, share links, undo/redo and autosave. Going back to the home page saves the piece first.
 - **Installable app (PWA)**: install JEWELRY LAB to the home screen on phones or to the dock / Start menu on computers. A small card invites you after a few seconds (at most three times, and never again once installed). It uses the browser's own install dialog where there is one (Chrome, Edge, Android), and step-by-step instructions on iPhone/iPad and Safari on Mac. The app works offline after the first visit, and on desktop the installed app opens `.jlab` files.
@@ -82,7 +85,7 @@ src/
   home/       home page (pieces, collections) and the New piece modal
   styles/     design tokens (tokens.css) and shared jl- components (components.css)
   ui/         editor panels: Shape, Filters, Stones, Metal, Size, Export
-  export/     STL / 3MF / OBJ / GLB writers, weight report, photo export
+  export/     STL / 3MF / OBJ / GLB writers, the merged metal solid with stone seats, weight report, photo export
   render/     path-traced studio render (three-gpu-pathtracer)
   ar/         AR: try-on with hand and face tracking, and placing the piece in your room (WebXR, Quick Look)
   storage/    IndexedDB projects and collections, share links, .jlab files
@@ -96,7 +99,7 @@ docs/         file-format.md: the .jlab format
 
 Design system: colours, type, spacing and components are defined as tokens in `src/styles/tokens.css` and `src/styles/components.css`. Change them there, not in individual components.
 
-Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postprocessing, zustand, three-mesh-bvh, three-gpu-pathtracer, MediaPipe Tasks Vision, fflate, vite-plugin-pwa (Workbox).
+Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postprocessing, zustand, three-mesh-bvh, three-gpu-pathtracer, MediaPipe Tasks Vision, Manifold (solid booleans, WebAssembly), fflate, vite-plugin-pwa (Workbox).
 
 ## Roadmap
 
@@ -114,5 +117,6 @@ Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postproces
 - The studio lighting HDRs in `public/hdr/` and the gem-rendering approach (tracing rays through convex facet planes) come from [Mobicat's Jewels](https://github.com/shaarmander/mobicats-jewels), MIT. See [`public/hdr/LICENSE-mobicat.txt`](public/hdr/LICENSE-mobicat.txt).
 - The path-traced render uses [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) by Garrett Johnson, MIT.
 - AR try-on uses [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) (`@mediapipe/tasks-vision`) by Google, Apache License 2.0. The hand and face landmark models in `public/models/` come from MediaPipe under the same license. See [`public/models/LICENSE-mediapipe.txt`](public/models/LICENSE-mediapipe.txt).
-- npm dependencies are under MIT, except `postprocessing` (Zlib license) and `@mediapipe/tasks-vision` (Apache License 2.0).
+- The merged metal solid for 3D export is built with [Manifold](https://github.com/elalish/manifold) (`manifold-3d`), Apache License 2.0.
+- npm dependencies are under MIT, except `postprocessing` (Zlib license), and `@mediapipe/tasks-vision` and `manifold-3d` (Apache License 2.0).
 - Fonts: Fraunces and Manrope, bundled via `@fontsource-variable`, under the SIL Open Font License 1.1.

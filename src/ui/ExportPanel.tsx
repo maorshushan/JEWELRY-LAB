@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { isMobileDevice, useStore } from "../store";
 import { metalById } from "../data/materials";
-import { export3MF, exportGLB, exportOBJ, exportSTL, savePhoto, thumbnail, weightReport } from "../export/exporters";
+import { export3MF, exportGLB, exportOBJ, exportSTL, savePhoto, thumbnail, weightReport, type ExportMode } from "../export/exporters";
 import { Section, Toggle } from "./controls";
 import { UI } from "./icons";
 import { RenderModal } from "./RenderModal";
@@ -18,11 +18,20 @@ function useDebounced<T>(value: T, ms: number) {
   return v;
 }
 
+const EXPORT_MODES: { id: ExportMode; label: string; note: string }[] = [
+  { id: "metal", label: "Metal only (for casting)", note: "One solid, ready to print in wax or resin" },
+  { id: "all", label: "Metal + stones in one file", note: "For rendering or checking the fit" },
+  { id: "stones", label: "Stones as a separate file", note: "To order or place the stones" },
+];
+
 export function ExportPanel() {
   const design = useStore((s) => s.design);
   const settled = useDebounced(design, 350);
   const report = useMemo(() => weightReport(settled), [settled]);
-  const [withStones, setWithStones] = useState(false);
+  const [mode, setMode] = useState<ExportMode>(() => (localStorage.getItem("jl.exportMode") as ExportMode) || "metal");
+  const [seats, setSeats] = useState(() => localStorage.getItem("jl.exportSeats") !== "0");
+  const pickMode = (m: ExportMode) => { setMode(m); localStorage.setItem("jl.exportMode", m); };
+  const hasStones = design.stones.some((s) => !s.hidden);
   const [busy, setBusy] = useState<string | null>(null);
   const [price, setPrice] = useState(() => localStorage.getItem("rs.price." + design.metal.id) ?? "");
   useEffect(() => setPrice(localStorage.getItem("rs.price." + design.metal.id) ?? ""), [design.metal.id]);
@@ -74,23 +83,32 @@ export function ExportPanel() {
         </table>
       </Section>
       <Section title="Export 3D model">
-        <Toggle label="Include stones in STL / OBJ / 3MF" value={withStones} onChange={setWithStones} />
+        <div className="export-modes" role="radiogroup" aria-label="What goes in the STL / 3MF / OBJ file">
+          {EXPORT_MODES.map((m) => (
+            <button key={m.id} role="radio" aria-checked={mode === m.id} className={mode === m.id ? "active" : ""} onClick={() => pickMode(m.id)}>
+              <b>{m.label}</b><span>{m.note}</span>
+            </button>
+          ))}
+        </div>
+        {mode !== "stones" && hasStones && (
+          <Toggle label="Cut stone seats and light holes" value={seats} onChange={(v) => { setSeats(v); localStorage.setItem("jl.exportSeats", v ? "1" : "0"); }} />
+        )}
         <div className="export-grid">
-          <button className="btn" disabled={!!busy} onClick={() => run("stl", () => exportSTL(design, withStones))}>
+          <button className="btn" disabled={!!busy || (mode === "stones" && !hasStones)} onClick={() => run("stl", () => exportSTL(design, mode, seats))}>
             <b>STL</b><span>3D printing, casting</span>
           </button>
-          <button className="btn" disabled={!!busy} onClick={() => run("3mf", () => export3MF(design, withStones))}>
+          <button className="btn" disabled={!!busy || (mode === "stones" && !hasStones)} onClick={() => run("3mf", () => export3MF(design, mode, seats))}>
             <b>3MF</b><span>Modern printers, mm units</span>
           </button>
-          <button className="btn" disabled={!!busy} onClick={() => run("obj", () => exportOBJ(design, withStones))}>
+          <button className="btn" disabled={!!busy || (mode === "stones" && !hasStones)} onClick={() => run("obj", () => exportOBJ(design, mode, seats))}>
             <b>OBJ</b><span>CAD / Blender / Rhino</span>
           </button>
           <button className="btn" disabled={!!busy} onClick={() => run("glb", () => exportGLB(design))}>
             <b>GLB</b><span>Web, AR, with materials</span>
           </button>
         </div>
-        {busy && <p className="hint">Building high-resolution {busy.toUpperCase()}…</p>}
-        <p className="hint">Exports are in millimetres (GLB is in metres). The band is one closed, watertight mesh. Prongs and bezels are separate closed parts that overlap the band. Slicers merge them automatically; for casting, union them in your CAD tool.</p>
+        {busy && <p className="hint">{busy === "glb" || mode === "stones" ? "Building" : "Merging the metal into one solid for"} {busy.toUpperCase()}…</p>}
+        <p className="hint">Exports are in millimetres (GLB is in metres, always with stones and materials). The metal is one closed, watertight solid: band, prongs, bezels and extra parts merged. Seats follow each stone's pavilion; bezel and flush seats open straight up so the stone drops in, then the setter closes the metal over it. Light holes run through to the back. Stones are separate closed shells.</p>
       </Section>
       <Section title="JEWELRY LAB file">
         <PieceFileTool />
