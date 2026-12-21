@@ -142,6 +142,7 @@ export function ProjectsModal() {
               <button className="chip" onClick={() => {
                 const st = useStore.getState();
                 st.setDesign(blankDesign(), true);
+                st.setFresh(true);
                 st.setProject(null);
                 close();
               }}>＋ Blank ring</button>
@@ -149,6 +150,7 @@ export function ProjectsModal() {
                 <button key={s.id} className="chip" onClick={() => {
                   const st = useStore.getState();
                   st.setDesign(s.make(), true);
+                  st.setFresh(true);
                   st.setProject(null);
                   close();
                 }}>{s.name}</button>

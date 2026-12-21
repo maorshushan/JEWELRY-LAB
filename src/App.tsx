@@ -104,6 +104,7 @@ function Editor() {
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   const projectId = useStore((s) => s.projectId);
+  const fresh = useStore((s) => s.fresh);
   useAutoThumbnail(projectId);
   useEffect(() => {
     document.title = (design.name || "Untitled") + " · JEWELRY LAB";
@@ -170,7 +171,6 @@ function Editor() {
         <div className="top-actions">
           <button className="icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!canUndo} onClick={() => useStore.getState().undo()}>{UI.undo()}</button>
           <button className="icon-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={!canRedo} onClick={() => useStore.getState().redo()}>{UI.redo()}</button>
-          <button className="btn surprise" title="Random design" onClick={() => useStore.getState().setDesign(surprise(design))}>{UI.dice()}<span className="hide-sm"> Surprise me</span></button>
           <button className={"btn" + (dirty || !projectId ? " primary" : "")} onClick={() => saveCurrent()} title="Save (Ctrl+S)">
             {dirty || !projectId ? UI.save() : UI.check()}<span className="hide-sm"> {projectId ? (dirty ? "Save" : "Saved") : "Save"}</span>
           </button>
@@ -190,6 +190,12 @@ function Editor() {
           <StudioPanel />
           <LayersPanel />
           {showAR && <Suspense fallback={null}><ARModal onClose={() => setShowAR(false)} /></Suspense>}
+          {fresh && (
+            <div className="surprise-cta">
+              <button className="btn" onClick={() => { const st = useStore.getState(); st.setDesign(surprise(design)); st.setFresh(true); }}>{UI.dice()} Surprise me</button>
+              <span>A random design to start from. Goes away once you edit.</span>
+            </div>
+          )}
           <div className="stage-overlay bottom">
             <LayersButton />
             <button className="fab" title="AR: try it on, or see it in your room" aria-label="AR: try it on, or see it in your room" onClick={() => setShowAR(true)}>{UI.ar()}</button>

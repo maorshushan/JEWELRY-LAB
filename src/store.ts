@@ -61,6 +61,9 @@ interface Store {
   selectedFilter: string | null;
   projectId: string | null;
   dirty: boolean;
+  /** a piece just started and not edited yet: offers "Surprise me" */
+  fresh: boolean;
+  setFresh(v: boolean): void;
   ui: UIState;
   mutate(fn: (d: Design) => void, key?: string): void;
   setDesign(d: Design, resetHistory?: boolean): void;
@@ -109,6 +112,10 @@ export const useStore = create<Store>((set, get) => ({
   selectedFilter: null,
   projectId: typeof localStorage !== "undefined" ? localStorage.getItem("rs.projectId") : null,
   dirty: false,
+  fresh: false,
+  setFresh(v) {
+    set({ fresh: v });
+  },
   ui: {
     tab: "shape",
     sheet: isMobile ? "closed" : "full",
@@ -146,6 +153,7 @@ export const useStore = create<Store>((set, get) => ({
       lastKey: key ?? null,
       lastTime: now,
       dirty: true,
+      fresh: false,
     });
   },
   setDesign(d, resetHistory = false) {
@@ -159,6 +167,7 @@ export const useStore = create<Store>((set, get) => ({
       picked: [],
       selectedFilter: null,
       dirty: !resetHistory,
+      fresh: false,
     });
   },
   undo() {

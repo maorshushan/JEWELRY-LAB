@@ -12,9 +12,10 @@ function setUrl(search: string, replace = false) {
   else history.pushState({ v: 1 }, "", url);
 }
 
-export function openPiece(p: Project) {
+export function openPiece(p: Project, fresh = false) {
   const st = useStore.getState();
   st.setDesign(p.design, true);
+  st.setFresh(fresh);
   st.setProject(p.id);
   st.select(null);
   st.setView("editor");

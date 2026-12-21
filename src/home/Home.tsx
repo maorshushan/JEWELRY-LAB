@@ -359,7 +359,7 @@ export function Home() {
           collectionId={currentColl?.id ?? null}
           preset={showNew.preset}
           onClose={() => setShowNew(null)}
-          onCreated={(p) => openPiece(p)}
+          onCreated={(p) => openPiece(p, true)}
         />
       )}
     </div>

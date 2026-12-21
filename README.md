@@ -7,7 +7,7 @@ A browser-based studio for designing rings, bracelets, earrings and pendants. Sh
 ## Features
 
 - **Home page**: all your pieces as cards with thumbnails, collections, search, sort (recent or A–Z), and per-piece actions (rename, duplicate, download as `.jlab`, move to a collection, delete). Open `.jlab` files or restore backups (button or drag and drop), and ten starter designs to remix.
-- **New piece**: choose the type of jewelry (ring, pendant, earrings, hoop earrings or bracelet), a base shape or starter design, size, metal, name and collection. Your last choices are remembered for each type.
+- **New piece**: choose the type of jewelry (ring, pendant, earrings, hoop earrings or bracelet), a base shape or starter design, size, metal, name and collection. Your last choices are remembered for each type. A new piece opens with a *Surprise me* button in the middle of the view that rolls a random design to start from (as many times as you like); it goes away once you start editing.
 - **Base rings**: comfort, flat, D-shape, round and square wire, knife edge, concave, wide cigar, tapered solitaire, signets (small round, oval, square, large chunky, pinky), and statement shapes (bold dome, saddle). Every dimension can be edited in millimetres.
 - **Bracelets**: closed bangles (classic, round wire, flat, chunky, stacking) and open cuffs (wide, wire, tapered), in sizes XS to XL or any inside width, with an oval shape and an adjustable opening. The Size tab explains how to measure a hand for a bangle and a wrist for a cuff.
 - **Hoop earrings**: hoops (classic, tube, flat, large thin, graduated) and huggies from 6 to 70 mm, with an ear post (0.8 mm by default) across the opening and an oval option. Weight and metal cost cover the pair.
