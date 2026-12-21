@@ -1,4 +1,5 @@
 import { outlineGap } from "../geometry/outlineGap";
+import { girdleHeight } from "../geometry/settings";
 import { useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 import { sampleSurface, type RingBuild } from "../geometry/ring";
@@ -344,6 +345,86 @@ function scatterOnPlate(build: RingBuild, o: { count: number; min: number; max: 
 }
 
 /**
+ * A halo: a ring of small stones following the outline of a chosen stone (round, oval, pear,
+ * emerald…), one or two rows. Under a raised centre the halo stones sit in bezels lifted to just
+ * below its girdle, so their cups join into the metal frame of the halo; around a sunk stone they
+ * are sunk too.
+ */
+function HaloTool({ stone }: { stone: Stone }) {
+  const mutate = useStore((s) => s.mutate);
+  const [size, setSize] = useState(() => Math.round(THREE.MathUtils.clamp(stone.size * 0.16, 0.8, 1.6) * 20) / 20);
+  // clear of the prongs, which stand just outside the girdle
+  const [gap, setGap] = useState(() => (stone.setting === "prong4" || stone.setting === "prong6" ? Math.round((THREE.MathUtils.clamp(stone.size * 0.075, 0.28, 0.7) * 2 + 0.1) * 20) / 20 : 0.2));
+  const [space, setSpace] = useState(0.12);
+  const [rows, setRows] = useState(1);
+  const [gem, setGem] = useState("diamond");
+  const stones = useMemo(() => {
+    const cut = getCut(stone.cut);
+    const gyC = girdleHeight(stone, cut);
+    const raised = gyC > 0.3;
+    const hc = getCut("round");
+    const out: Stone[] = [];
+    const rot = (stone.rotation * Math.PI) / 180;
+    // the centre's girdle, turned like the stone, with its outward normals
+    const ring = cut.outline.map((q) => new THREE.Vector2(q.x, q.y).multiplyScalar(stone.size));
+    for (let row = 0; row < rows; row++) {
+      const off = gap + size / 2 + row * (size + space);
+      // offset the outline outwards by `off` from every edge (mitred at corners, so an emerald's
+      // corners keep their distance), then space the stones evenly along it by real length
+      const ccw = ring.reduce((acc, p, i) => acc + p.x * ring[(i + 1) % ring.length].y - ring[(i + 1) % ring.length].x * p.y, 0) > 0;
+      const edgeN = (i: number) => {
+        const t = ring[(i + 1) % ring.length].clone().sub(ring[i]).normalize();
+        return ccw ? new THREE.Vector2(t.y, -t.x) : new THREE.Vector2(-t.y, t.x);
+      };
+      const path = ring.map((p, i) => {
+        const n1 = edgeN((i - 1 + ring.length) % ring.length), n2 = edgeN(i);
+        const n = n1.clone().add(n2).normalize();
+        return p.clone().addScaledVector(n, off / Math.max(0.35, n.dot(n1)));
+      });
+      const len: number[] = [0];
+      for (let i = 1; i <= path.length; i++) len.push(len[i - 1] + path[i % path.length].distanceTo(path[i - 1]));
+      const total = len[len.length - 1];
+      const at = (d: number) => {
+        let i = 1;
+        while (len[i] < d) i++;
+        const f = (d - len[i - 1]) / (len[i] - len[i - 1] || 1);
+        return path[i - 1].clone().lerp(path[i % path.length], f);
+      };
+      // as many as fit: round a corner the straight-line distance is shorter than along the path
+      let pts: THREE.Vector2[] = [];
+      for (let count = Math.max(3, Math.floor(total / (size + space))); count >= 3; count--) {
+        pts = Array.from({ length: count }, (_, k) => at((k / count) * total));
+        if (pts.every((q, k) => q.distanceTo(pts[(k + 1) % count]) >= size + space - 0.005)) break;
+      }
+      for (const q of pts) {
+        // into the band's plane: the centre's own turn, then its offset from the touching point
+        const x = q.x * Math.cos(rot) + q.y * Math.sin(rot), z = -q.x * Math.sin(rot) + q.y * Math.cos(rot);
+        const lift = raised ? Math.max(0, gyC - (hc.crown + 0.8 * -hc.bottom) * size - 0.1 - 0.05) : 0;
+        out.push(makeStone({ cut: "round", size, gem, setting: raised ? "bezel" : "flush", ...(raised ? { cup: true } : {}), u: stone.u, v: stone.v, ox: (stone.ox ?? 0) + x, oz: (stone.oz ?? 0) + z, lift, tilt: stone.tilt }));
+      }
+    }
+    return out;
+  }, [stone, size, gap, space, rows, gem]);
+  const markAdded = usePreview(stones);
+  const add = () => {
+    const g = uid();
+    mutate((d) => void d.stones.push(...stones.map((s) => ({ ...s, id: uid(), group: g, groupName: "Halo" }))));
+    markAdded();
+  };
+  return (
+    <>
+      <p className="hint">Small stones all round this stone, following its shape.{girdleHeight(stone, getCut(stone.cut)) > 0.3 ? " Their bezels join under it into the halo's frame." : ""}</p>
+      <Slider label="Halo stone size" value={size} min={0.6} max={3} step={0.05} unit="mm" onChange={setSize} />
+      <Slider label="Gap to the centre" value={gap} min={0} max={1.5} step={0.05} unit="mm" onChange={setGap} />
+      <Slider label="Space between" value={space} min={0} max={1} step={0.01} unit="mm" onChange={setSpace} hint="At least 0.1 mm leaves metal between the seats" />
+      <Slider label="Rows" value={rows} min={1} max={3} step={1} onChange={setRows} />
+      <Select label="Halo gem" value={gem} options={GEMS.map((g) => ({ value: g.id, label: g.name }))} onChange={setGem} />
+      <button className="btn primary" onClick={add}>Add halo ({stones.length})</button>
+    </>
+  );
+}
+
+/**
  * A flower or halo cluster: petals spaced evenly around a centre stone, pointing outwards, with
  * an optional second ring set between them. On a band the cluster is one flat head touching the
  * top; on a pendant or stud it lies on the face around the middle.
@@ -582,6 +663,11 @@ export function StonesPanel() {
       {stone && (
         <Section title={selGroup && groupMembers(stones, selected).length > 1 ? "Selected group" : "Selected stone"}>
           <Inspector stone={stone} />
+        </Section>
+      )}
+      {stone && !(selGroup && groupMembers(stones, selected).length > 1) && (
+        <Section title="Halo around this stone" open={false}>
+          <HaloTool key={stone.id} stone={stone} />
         </Section>
       )}
       <Section title="Pavé row" open={false}>

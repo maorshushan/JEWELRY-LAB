@@ -108,7 +108,7 @@ export function manufacturingCheck(design: Design): MakeIssue[] {
       };
       // along the line between the centres: a sure sign of overlap
       const along = A.c.distanceTo(B.c) - dirIn(A, B.c) - dirIn(B, A.c);
-      if (along < -0.05) { overlap.add(A.s.id); overlap.add(B.s.id); continue; }
+      if (along < -0.05) {  overlap.add(A.s.id); overlap.add(B.s.id); continue; }
       if (!seated(A.s) || !seated(B.s)) continue;
       const gap = outlineGap(A.ring, B.ring);
       if (gap < MIN.between) { close.add(A.s.id); close.add(B.s.id); worstGap = Math.min(worstGap, gap); }

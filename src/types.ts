@@ -112,6 +112,8 @@ export interface Stone {
   name?: string;
   /** hidden stones stay in the design but are left out of the view, renders, exports and weight */
   hidden?: boolean;
+  /** a bezel that is only a short open cup round the stone, not a collar down to the surface (halo stones: the cups join into the halo's frame) */
+  cup?: boolean;
 }
 
 export interface Inlay {

@@ -142,7 +142,21 @@ export function girdleHeight(stone: Stone, cut: CutGeom) {
 
 /** How far a stone's girdle reaches (mm) from its centre in direction `angle` of its own plane (radians, from local x towards z). */
 export function girdleReach(cut: CutGeom, angle: number, size: number) {
-  return outlineAt(cut, angle, size).length();
+  // where a ray from the centre crosses the outline (the outline's points can be far apart, as
+  // along an emerald's sides, so the nearest point by angle isn't good enough)
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  let best = 0;
+  const o = cut.outline;
+  for (let i = 0; i < o.length; i++) {
+    const a = o[i], b = o[(i + 1) % o.length];
+    const ex = b.x - a.x, ey = b.y - a.y;
+    const den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const t = (a.x * ey - a.y * ex) / den; // along the ray
+    const u = (a.x * dy - a.y * dx) / den; // along the edge
+    if (t > 0 && u >= 0 && u <= 1) best = Math.max(best, t);
+  }
+  return (best || outlineAt(cut, angle, 1).length()) * size;
 }
 
 function outlineAt(cut: CutGeom, angle: number, scale: number) {
@@ -211,7 +225,9 @@ export function buildSettingParts(stone: Stone): THREE.BufferGeometry[] {
     }
   } else if (stone.setting === "bezel") {
     const t = THREE.MathUtils.clamp(w * 0.07, 0.4, 0.9);
-    parts.push(outlineWall(outline, 1.015, t, -0.6, gy + crown * 0.38, t * 0.35));
+    // a halo stone's cup hangs round its pavilion; a bezel otherwise runs down into the surface
+    const bottom = stone.cup ? gy + cut.bottom * w * 0.75 : -0.6;
+    parts.push(outlineWall(outline, 1.015, t, bottom, gy + crown * 0.38, t * 0.35));
   } else if (stone.setting === "flush") {
     // a gypsy setting is a thin burnished lip over the girdle, not a collar
     const t = THREE.MathUtils.clamp(w * 0.03, 0.1, 0.25);
