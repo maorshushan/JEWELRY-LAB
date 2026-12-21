@@ -53,6 +53,7 @@ A browser-based studio for designing rings, bracelets, earrings and pendants. Sh
     - *Metal only (for casting)*, the default: the band, prongs, bezels and extra parts merged into one watertight solid, with a seat cut for every stone and a light hole under it. Prong seats are notches that follow the stone; bezel and flush seats open straight up so the stone drops in before the setter closes the metal over it. Seats can be turned off.
     - *Metal + stones in one file*: the same metal with each stone as its own closed shell, for rendering or checking the fit.
     - *Stones as a separate file*: only the stones, in place.
+  - Spec sheet for the jeweller (PDF, A4): a photo of the piece; front, side and top views with their overall dimensions; ring size or plate size, metal, weight and volume; the band's width and thickness at the top and bottom; hollowing, split shank, surface filters and inlays; the stone list (count, cut, gem, size, setting, carats each and in total); the weight in every metal; the *Ready to make?* results; and lines for notes. It is written by the app itself, with no PDF library.
   - 360° video: one full turn of the piece around its upright axis, as an MP4 (1080 × 1080, or 720 on phones; WebM where the browser can't encode MP4) or a looping GIF (480 × 480). Choose how long one turn takes (3 to 12 seconds). It uses the current light and camera height.
   - Quick photo: PNG at 2K, 4K or 6K (2K and 4K on phones), rendered from the current view with the finest mesh and no selection outline.
 - **Projects**: saved locally in the browser (IndexedDB) and organised into collections. Includes automatic thumbnails, backup and restore, share links, undo/redo and autosave. Going back to the home page saves the piece first.
@@ -90,7 +91,7 @@ src/
   home/       home page (pieces, collections) and the New piece modal
   styles/     design tokens (tokens.css) and shared jl- components (components.css)
   ui/         editor panels: Shape, Filters, Stones, Metal, Size, Export
-  export/     STL / 3MF / OBJ / GLB writers, the merged metal solid with stone seats, the "ready to make?" check, weight report, photo export, 360° video and GIF
+  export/     STL / 3MF / OBJ / GLB writers, the merged metal solid with stone seats, the "ready to make?" check, weight report, photo export, spec sheet PDF, 360° video and GIF
   render/     path-traced studio render (three-gpu-pathtracer)
   ar/         AR: try-on with hand and face tracking, and placing the piece in your room (WebXR, Quick Look)
   storage/    IndexedDB projects and collections, share links, .jlab files

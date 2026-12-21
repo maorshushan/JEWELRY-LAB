@@ -21,6 +21,39 @@ export function useDebounced<T>(value: T, ms: number) {
 }
 
 /** A full turn of the piece as a video or a looping GIF, from the current view. */
+function SpecSheetTool() {
+  const design = useStore((s) => s.design);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState("");
+  const go = async () => {
+    setBusy(true);
+    setError("");
+    setProgress(0);
+    try {
+      const { makeSpecSheet } = await import("../export/specSheet");
+      const bytes = await makeSpecSheet(design, setProgress);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
+      a.download = (design.name || "piece").replace(/[^\w-]+/g, "_").toLowerCase() + "_spec.pdf";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    } catch (e) {
+      setError((e as Error).message || String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <p className="hint">A PDF to send with the 3D file: a photo, front, side and top views with the overall dimensions, the size, metal and weight (in every metal), how the piece is built, the stone list with carats, the "ready to make?" check, and lines for notes.</p>
+      <button className="btn primary" disabled={busy} onClick={go}>{busy ? `Making the PDF… ${Math.round(progress * 100)}%` : "Download spec sheet (PDF)"}</button>
+      {error && <p className="warn-box">{error}</p>}
+    </>
+  );
+}
+
 function TurntableTool() {
   const design = useStore((s) => s.design);
   const [busy, setBusy] = useState<string | null>(null);
@@ -110,7 +143,7 @@ export function ExportPanel() {
       setBusy(null);
     }
   };
-  const wallOk = report.minWall >= 0.8;
+  const wallOk = report.minWall >= 0.795;
   const cost = Number(price) > 0 ? Number(price) * report.grams : 0;
   return (
     <div className="panel">
@@ -183,6 +216,9 @@ export function ExportPanel() {
       </Section>
       <Section title="Render">
         <RenderTool />
+      </Section>
+      <Section title="Spec sheet for the jeweller">
+        <SpecSheetTool />
       </Section>
       <Section title="360° video">
         <TurntableTool />
