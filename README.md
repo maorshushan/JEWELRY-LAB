@@ -111,7 +111,6 @@ Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postproces
 
 - One-off engravings on the outside or inside of the band, draggable like stones
 - Inlays (enamel, opal) set into the face of pendants and earrings, and stones set into openwork
-- Merging stone settings with the band into one solid for casting
 - Running filters in a web worker for smoother editing on slower phones
 
 ## License
