@@ -169,11 +169,32 @@ export function thicknessAt(s: ShapeParams, theta: number) {
   };
 }
 
-export function buildRing(design: Design, res: Resolution, time = 0): RingBuild {
+/** A split shank's active settings, or null (only on closed bands without an open centrepiece). */
+export function splitOf(s: ShapeParams) {
+  const sp = s.split;
+  if (!sp?.enabled || (s.gap ?? 0) > 0 || (s.openwork?.enabled && s.openwork.cutBand)) return null;
+  const from = THREE.MathUtils.clamp(sp.from, 20, 170), to = THREE.MathUtils.clamp(sp.to, 0, from - 10);
+  return { from: (from * Math.PI) / 180, to: (to * Math.PI) / 180, spread: Math.max(0, sp.spread), strand: THREE.MathUtils.clamp(sp.strand, 0.25, 0.75) };
+}
+
+/** 0 where the band is whole, rising to 1 where the two strands are furthest apart. */
+function splitEnv(sp: NonNullable<ReturnType<typeof splitOf>>, theta: number) {
+  const a = Math.abs(Math.atan2(Math.sin(theta - Math.PI / 2), Math.cos(theta - Math.PI / 2))); // angle from the top
+  if (a <= sp.to || a >= sp.from) return 0;
+  // ease out of the band and back in (no step), running parallel in between
+  const x = (a - sp.to) / (sp.from - sp.to);
+  const ease = (t: number) => { const q = THREE.MathUtils.clamp(t, 0, 1); return q * q * q * (q * (q * 6 - 15) + 10); };
+  return ease(x / 0.4) * ease((1 - x) / 0.4);
+}
+
+export function buildRing(design: Design, res: Resolution, time = 0, strandOf?: { side: 1 | -1 }): RingBuild {
   if (design.kind && PLATE_KINDS.includes(design.kind)) return buildPlate(design, res, time);
   const ow = (design.kind ?? "ring") !== "hoops" && design.shape.openwork?.enabled ? openworkOf(design.shape) : null;
   // an openwork centrepiece can open the band under it, so it can be seen through
   const s = ow && ow.cutBand && !(design.shape.gap ?? 0) ? { ...design.shape, gap: openworkGap(design.shape, ow), gapAt: 90 } : design.shape;
+  // split shank: the band itself is one strand (towards +z) on both shoulders; the other strand
+  // of each shoulder is built the same way (same profile and filters) as its own piece
+  const sp = (design.kind ?? "ring") === "hoops" ? null : splitOf(strandOf ? { ...design.shape, gap: 0 } : design.shape);
   const R = s.innerDiameter / 2;
   const [NU, NV] = gridSize(s, res);
   const oval = Math.max(1, s.oval ?? 1);
@@ -206,12 +227,22 @@ export function buildRing(design: Design, res: Resolution, time = 0): RingBuild 
       if (arc < L) f = Math.max(0.04, Math.sqrt(1 - (1 - arc / L) ** 2));
       taper[i] = f;
     }
+    // split shank: narrow this strand and move it aside; the other strand also sits a hair inside
+    // the band where they overlap, so the two surfaces never coincide
+    let zc = 0, inset = 1;
+    if (sp) {
+      const e = splitEnv(sp, th);
+      const ws = W * sp.strand;
+      zc = (strandOf?.side ?? 1) * (sp.spread / 2 + ws / 2) * e;
+      W = W + (ws - W) * e;
+      if (strandOf) inset = 0.94 + 0.06 * Math.min(1, e * 3);
+    }
     for (let j = 0; j < NV; j++) {
-      const rho = Ri + T * (mid + (prof[j * 2] - mid) * f);
+      const rho = Ri + T * (mid + (prof[j * 2] - mid) * f * inset);
       const k = (i * NV + j) * 3;
       base[k] = rho * c;
       base[k + 1] = rho * sn;
-      base[k + 2] = prof[j * 2 + 1] * W * 0.5 * f;
+      base[k + 2] = prof[j * 2 + 1] * W * 0.5 * f * inset + zc;
     }
     T *= f;
     W *= f;
@@ -382,6 +413,17 @@ export function buildRing(design: Design, res: Resolution, time = 0): RingBuild 
     }, r, 48, 14));
   }
   if (ow) extras.push(openworkMesh(ow, s.innerDiameter / 2 + s.topThickness / 2, res === "export" || res === "high"));
+  if (sp && !strandOf) {
+    // the other strand of each shoulder: an open piece over the split, ends hidden in the band
+    const Rm = R + Tb / 2;
+    for (const side of [1, -1]) {
+      const mid = Math.PI / 2 + side * (sp.from + sp.to) / 2;
+      const half = (sp.from - sp.to) / 2 + 0.06;
+      const shape = { ...design.shape, gap: (Math.PI * 2 - half * 2) * Rm, gapAt: ((mid + Math.PI) * 180) / Math.PI, openwork: undefined };
+      const b = buildRing({ ...design, shape, inlays: [] }, res, time, { side: -1 });
+      extras.push({ positions: b.positions, normals: b.normals, index: b.index });
+    }
+  }
   return { NU, NV, open, theta0, span, taper, extras, positions: pos, normals, index: gridIndex(NU, NV, open), inlayMeshes, ctx };
 }
 

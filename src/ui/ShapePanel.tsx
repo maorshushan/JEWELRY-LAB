@@ -6,7 +6,29 @@ import { Section, Slider, TextInput, Toggle } from "./controls";
 import { describeSize, diameterToUs, usToDiameter } from "../data/sizes";
 import { openworkOf } from "../geometry/openwork";
 import { StampSourceControl } from "./StampSource";
-import type { Fitting, OpenFrame, OpenMotif, OpenworkParams, Outline, PlateParams, ShapeParams } from "../types";
+import type { Fitting, OpenFrame, OpenMotif, OpenworkParams, Outline, PlateParams, ShapeParams , SplitParams } from "../types";
+
+const SPLIT_DEFAULT: SplitParams = { enabled: false, from: 75, to: 14, spread: 1.6, strand: 0.55 };
+
+/** Split shank: the band divides into two strands on both shoulders and joins again under the top. */
+function SplitControls() {
+  const mutate = useStore((s) => s.mutate);
+  const sp = { ...SPLIT_DEFAULT, ...useStore((s) => s.design.shape.split) };
+  const blocked = useStore((s) => !!(s.design.shape.openwork?.enabled && s.design.shape.openwork.cutBand));
+  const set = (patch: Partial<SplitParams>, key?: string) => mutate((d) => { d.shape.split = { ...SPLIT_DEFAULT, ...d.shape.split, ...patch }; }, key ? "split-" + key : undefined);
+  return (
+    <Section title="Split shank" open={sp.enabled}>
+      <Toggle label="Split the band on the shoulders" value={sp.enabled} onChange={(v) => set({ enabled: v })} />
+      {blocked && sp.enabled && <p className="hint">The openwork opens the band under it, so the split is off. Turn off Openwork › Open the band to use both.</p>}
+      {sp.enabled && <>
+        <Slider label="Starts at" value={sp.from} min={30} max={170} step={1} unit="°" onChange={(v) => set({ from: v, to: Math.min(sp.to, v - 10) }, "from")} hint="Degrees from the top, on both sides" />
+        <Slider label="Joins again at" value={sp.to} min={0} max={sp.from - 10} step={1} unit="°" onChange={(v) => set({ to: v }, "to")} hint="0 = right at the top; more leaves the top whole for a head" />
+        <Slider label="Opening" value={sp.spread} min={0.3} max={8} step={0.05} unit="mm" onChange={(v) => set({ spread: v }, "spread")} hint="Space between the strands at their widest" />
+        <Slider label="Strand width" value={Math.round(sp.strand * 100)} min={25} max={75} step={1} unit="%" onChange={(v) => set({ strand: v / 100 }, "strand")} hint="Of the band's width" />
+      </>}
+    </Section>
+  );
+}
 
 export function ShapePanel() {
   const shape = useStore((s) => s.design.shape);
@@ -103,6 +125,7 @@ export function ShapePanel() {
         <Slider label="Top thickness" value={shape.topThickness} min={0.8} max={9} step={0.05} unit="mm" onChange={(v) => set("topThickness", v)} />
         <Slider label="Top concentration" value={shape.topFocus} min={0.5} max={14} step={0.1} onChange={(v) => set("topFocus", v)} hint="How quickly the band grows toward the top" />
       </Section>
+      {(kind === "ring" || kind === "bracelet") && !(shape.gap ?? 0) && <SplitControls />}
       {kind === "ring" && <Section title="Signet face">
         <Slider label="Flat top (shave)" value={shape.flatTop} min={0} max={Math.max(0.1, shape.topThickness - 0.6)} step={0.05} unit="mm" onChange={(v) => set("flatTop", v)} />
         <Slider label="Squareness" value={shape.plateau} min={0} max={1} step={0.01} onChange={(v) => set("plateau", v)} />

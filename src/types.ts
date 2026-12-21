@@ -32,6 +32,16 @@ export interface ShapeParams {
   plate?: PlateParams;
   /** a pierced (openwork) centrepiece on top of a ring or bracelet */
   openwork?: OpenworkParams;
+  /** the band splits into two strands on each shoulder and joins again under the top */
+  split?: SplitParams;
+}
+
+export interface SplitParams {
+  enabled: boolean;
+  from: number; // degrees from the top where the split starts (on both sides)
+  to: number; // degrees from the top where the strands join again (0 = at the very top)
+  spread: number; // mm of opening between the strands at their widest
+  strand: number; // each strand's width as a share of the band's (0.3 to 0.7)
 }
 
 export type OpenFrame = "ogee" | "quatrefoil" | "circle" | "diamond" | "hexagon" | "heart" | "none";
