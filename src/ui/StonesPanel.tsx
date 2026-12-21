@@ -93,7 +93,11 @@ function usePreview(stones: Stone[]) {
     useRuntime.getState().set({ previewStones: added === stones ? null : stones });
   }, [stones, added]);
   useEffect(() => () => useRuntime.getState().set({ previewStones: null }), []);
-  return () => setAdded(stones);
+  return () => {
+    setAdded(stones);
+    // the new stones are a group, not one stone: drop the selection so nothing stays highlighted
+    useStore.getState().select(null);
+  };
 }
 
 /** Pavé patterns: the cuts repeat in this order along the row. */
