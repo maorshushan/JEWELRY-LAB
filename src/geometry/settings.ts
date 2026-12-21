@@ -140,6 +140,11 @@ export function girdleHeight(stone: Stone, cut: CutGeom) {
   }
 }
 
+/** How far a stone's girdle reaches (mm) from its centre in direction `angle` of its own plane (radians, from local x towards z). */
+export function girdleReach(cut: CutGeom, angle: number, size: number) {
+  return outlineAt(cut, angle, size).length();
+}
+
 function outlineAt(cut: CutGeom, angle: number, scale: number) {
   // outline point whose polar angle is closest to `angle`
   let best = cut.outline[0], bd = Infinity;

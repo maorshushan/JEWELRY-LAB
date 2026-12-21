@@ -10,7 +10,8 @@ import { FiltersPanel } from "./ui/FiltersPanel";
 import { StonesPanel } from "./ui/StonesPanel";
 import { MaterialPanel } from "./ui/MaterialPanel";
 import { MeasureModal, SizePanel } from "./ui/SizePanel";
-import { ExportPanel, ShareButton } from "./ui/ExportPanel";
+import { ExportPanel, ShareButton, useDebounced } from "./ui/ExportPanel";
+import { manufacturingCheck } from "./export/makeCheck";
 import { saveCurrent } from "./ui/ProjectsModal";
 import { Home } from "./home/Home";
 import { goHome } from "./nav";
@@ -99,6 +100,9 @@ function Editor() {
   const design = useStore((s) => s.design);
   const [showAR, setShowAR] = useState(false);
   const fitProblem = useMemo(() => (isPlateKind(kindOf(design)) ? fittingProblem(design.shape) : null), [design]);
+  // "can it be made?" errors, once the design has settled (the details are in Export)
+  const settledDesign = useDebounced(design, 700);
+  const makeErrors = useMemo(() => (settledDesign.stones.length ? manufacturingCheck(settledDesign).filter((i) => i.level === "error").length : 0), [settledDesign]);
   const owPieces = useMemo(() => openworkPiecesOf(design.shape, isPlateKind(kindOf(design))), [design]);
   const dirty = useStore((s) => s.dirty);
   const canUndo = useStore((s) => s.past.length > 0);
@@ -183,6 +187,7 @@ function Editor() {
           <div className="stage-overlay top">
             <span className="jl-readout stage-readout"><b>{metalById(design.metal.id).name}</b> {sizeLine}</span>
             {fitProblem && <span className="pill warn-pill" title={fitProblem}>⚠ The fitting isn't attached: see Shape › Fitting</span>}
+            {makeErrors > 0 && <button className="pill warn-pill" onClick={() => useStore.getState().setUI({ tab: "export", sheet: useStore.getState().ui.sheet === "closed" ? "half" : useStore.getState().ui.sheet })}>⚠ {makeErrors === 1 ? "A problem" : `${makeErrors} problems`} for casting or setting: see Export › Ready to make?</button>}
             {owPieces !== 1 && <span className="pill warn-pill">{owPieces === 0 ? "⚠ The openwork is too thin to make: see Shape › Openwork" : `⚠ The openwork has ${owPieces} loose pieces: see Shape › Openwork`}</span>}
             {ui.moveStamp && <span className="pill glass accent">Drag on the piece to move the stamp · <button className="link" onClick={() => useStore.getState().setUI({ moveStamp: false })}>Done</button></span>}
             {ui.placing && <span className="pill glass accent">Tap the ring to place a stone · <button className="link" onClick={() => useStore.getState().setUI({ placing: false })}>Done</button></span>}

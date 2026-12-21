@@ -7,15 +7,40 @@ import { UI } from "./icons";
 import { RenderModal } from "./RenderModal";
 import { downloadPiece, FILE_EXT } from "../storage/pieceFile";
 import { useRuntime } from "../runtime";
+import { manufacturingCheck, type MakeIssue } from "../export/makeCheck";
 import { shareLink } from "../storage/share";
 
-function useDebounced<T>(value: T, ms: number) {
+export function useDebounced<T>(value: T, ms: number) {
   const [v, setV] = useState(value);
   useEffect(() => {
     const t = setTimeout(() => setV(value), ms);
     return () => clearTimeout(t);
   }, [value, ms]);
   return v;
+}
+
+/** The manufacturing check: what a caster and setter would flag, with a way to find the stones. */
+function MakeCheck({ issues, wallOk, hasStones }: { issues: MakeIssue[]; wallOk: boolean; hasStones: boolean }) {
+  const show = (ids: string[]) => {
+    const st = useStore.getState();
+    if (ids.length === 1) st.select(ids[0]);
+    else { st.select(null); useStore.setState({ picked: ids }); }
+    st.setUI({ tab: "stones", sheet: st.ui.sheet === "closed" ? "half" : st.ui.sheet });
+  };
+  if (!issues.length) {
+    return <p className="make-ok">✓ {hasStones ? "Stone seats, the metal around them and the settings look castable." : "Nothing to flag."}{wallOk ? "" : " (See the thin wall above.)"}</p>;
+  }
+  return (
+    <ul className="make-issues">
+      {issues.map((i) => (
+        <li key={i.title} className={i.level}>
+          <b>{i.level === "error" ? "✕" : "⚠"} {i.title}</b>
+          <span>{i.detail}</span>
+          {i.stoneIds.length > 0 && <button className="link" onClick={() => show(i.stoneIds)}>Show {i.stoneIds.length === 1 ? "the stone" : "the stones"}</button>}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 const EXPORT_MODES: { id: ExportMode; label: string; note: string }[] = [
@@ -28,6 +53,7 @@ export function ExportPanel() {
   const design = useStore((s) => s.design);
   const settled = useDebounced(design, 350);
   const report = useMemo(() => weightReport(settled), [settled]);
+  const issues = useMemo(() => manufacturingCheck(settled), [settled]);
   const [mode, setMode] = useState<ExportMode>(() => (localStorage.getItem("jl.exportMode") as ExportMode) || "metal");
   const [seats, setSeats] = useState(() => localStorage.getItem("jl.exportSeats") !== "0");
   const pickMode = (m: ExportMode) => { setMode(m); localStorage.setItem("jl.exportMode", m); };
@@ -81,6 +107,9 @@ export function ExportPanel() {
             ))}
           </tbody>
         </table>
+      </Section>
+      <Section title="Ready to make?">
+        <MakeCheck issues={issues} wallOk={wallOk} hasStones={hasStones} />
       </Section>
       <Section title="Export 3D model">
         <div className="export-modes" role="radiogroup" aria-label="What goes in the STL / 3MF / OBJ file">

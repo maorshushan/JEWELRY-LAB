@@ -1,5 +1,6 @@
+import { outlineGap } from "../geometry/outlineGap";
 import { useEffect, useMemo, useState } from "react";
-import type * as THREE from "three";
+import * as THREE from "three";
 import { sampleSurface, type RingBuild } from "../geometry/ring";
 import { useRuntime } from "../runtime";
 import { useStore } from "../store";
@@ -300,9 +301,13 @@ function scatterStones(build: RingBuild | null, o: { count: number; min: number;
     const size = o.min + (Math.max(o.max, o.min) - o.min) * rnd() ** 2;
     const u = 0.25 + (rnd() - 0.5) * (o.spread / 360);
     const v = (rnd() - 0.5) * 0.5;
-    const dv = (size * 0.55) / perim;
-    if (outward(u, v) < 0.8 || outward(u, v - dv) < 0.6 || outward(u, v + dv) < 0.6) continue;
-    const p = sampleSurface(build, u, v).pos;
+    if (outward(u, v) < 0.8) continue;
+    // a sunk stone needs about 0.3 mm of metal round its girdle, at the girdle's height: the
+    // surface just past it must not have dropped away over the band's edge
+    const { pos: p, nrm: n0 } = sampleSurface(build, u, v);
+    const dv = (size * 0.515 + 0.35) / perim;
+    const drop = (w: number) => p.clone().sub(sampleSurface(build, u, w).pos).dot(n0);
+    if (drop(v - dv) > 0.12 || drop(v + dv) > 0.12) continue;
     const r = size / 2;
     if (placed.some((q) => q.p.distanceTo(p) < q.r + r + 0.25)) continue;
     placed.push({ p, r });
@@ -370,7 +375,20 @@ function ClusterTool() {
     const out: Stone[] = [];
     const cR = centre === "none" ? 0 : centreSize / 2;
     const pLen = petalSize * getCut(petalCut).length;
-    const r1 = cR + gap + pLen / 2;
+    // where each stone's girdle lies in the plane of the flower (x along the band, z across)
+    const pc = getCut(petalCut), sc = getCut(secondCut);
+    const shape = (cut: typeof pc, size: number, r: number, a: number, tipOut: boolean) => {
+      const R = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), T = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));
+      return cut.outline.map((q) => R.clone().multiplyScalar(r + q.y * size * (tipOut ? 1 : -1)).addScaledVector(T, q.x * size));
+    };
+    const centreShape = centre === "none" ? null : shape(getCut(centre), centreSize, 0, 0, true);
+    // the petals' circle: as small as keeps them clear of the centre stone and of each other
+    const step = (Math.PI * 2) / petals;
+    const petalsClear = (r: number) =>
+      outlineGap(shape(pc, petalSize, r, 0, outward), shape(pc, petalSize, r, step, outward)) >= gap &&
+      (!centreShape || outlineGap(shape(pc, petalSize, r, 0, outward), centreShape) >= gap);
+    let r1 = cR + pLen / 2;
+    while (!petalsClear(r1) && r1 < 40) r1 += 0.02;
     const vFace = plateFaceV(build);
     // place one stone at distance r and angle a (degrees, 0 = along the band / to the right)
     const put = (cut: CutId, size: number, r: number, a: number, flip: boolean, g: string) => {
@@ -380,8 +398,13 @@ function ClusterTool() {
         // straight on the face: u is the angle round the middle, v the distance out
         const ang = Math.atan2(dz, dx);
         const u = ((ang / (Math.PI * 2)) % 1 + 1) % 1;
-        const e = sampleSurface(build, u, vFace).pos;
-        const v = Math.min(vFace * 0.98, (Math.hypot(dx, dz) / Math.max(0.5, Math.hypot(e.x, e.y))) * vFace);
+        // the v whose point lies r mm from the middle of the face (searched: the face may be domed)
+        const c = sampleSurface(build, u, 0).pos;
+        const at = (v: number) => { const q = sampleSurface(build, u, v).pos; return Math.hypot(q.x - c.x, q.y - c.y); };
+        let lo = 0, hi = vFace * 0.98;
+        const want = Math.hypot(dx, dz);
+        for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (at(mid) < want) lo = mid; else hi = mid; }
+        const v = (lo + hi) / 2;
         out.push(makeStone({ cut, size, gem: g, setting, u, v: r ? v : 0, rotation: flip ? 180 : 0 }));
       } else {
         out.push(makeStone({ cut, size, gem: g, setting, u: u0, v: v0, ox: dx, oz: dz, rotation: 90 - a + (flip ? 180 : 0) }));
@@ -390,11 +413,16 @@ function ClusterTool() {
     if (centre !== "none") put(centre, centreSize, 0, 0, false, "diamond");
     for (let k = 0; k < petals; k++) put(petalCut, petalSize, r1, turn + (k * 360) / petals, !outward, gemOk);
     if (second) {
-      // between the petals, as far out as fits
+      // between the petals: the nearest circle where each clears both neighbouring petals by the gap
       const halfStep = 180 / petals;
-      const sLen = secondSize * getCut(secondCut).length;
-      // clear of the petals' narrower outer halves, and of the centre stone
-      const r2 = Math.max((petalSize * 0.3 + gap + secondSize / 2) / Math.max(0.2, Math.sin((halfStep * Math.PI) / 180)), cR + gap + sLen / 2);
+      const sLen = secondSize * sc.length;
+      const h = (halfStep * Math.PI) / 180;
+      const clear = (r: number) => {
+        const st = shape(sc, secondSize, r, h, false);
+        return outlineGap(st, shape(pc, petalSize, r1, 0, outward)) >= gap && outlineGap(st, shape(pc, petalSize, r1, 2 * h, outward)) >= gap && (!centreShape || outlineGap(st, centreShape) >= gap);
+      };
+      let r2 = cR + gap + sLen / 2;
+      while (!clear(r2) && r2 < r1 + petalSize * 2) r2 += 0.02;
       for (let k = 0; k < petals; k++) put(secondCut, secondSize, r2, turn + halfStep + (k * 360) / petals, false, "diamond");
     }
     return out;

@@ -35,6 +35,7 @@ A browser-based studio for designing rings, bracelets, earrings and pendants. Sh
 - **Inlays**: channels of opal and black opal with play of colour, wood grain, malachite, turquoise, lapis, carbon twill, meteorite, enamel and glow resin, all with procedural textures that tile seamlessly around the band and follow a custom tint. Metal inlays (gold, rose gold, white gold, silver, copper, black rhodium) contrast with the band by finish.
 - **Metals**: 19 alloys with real densities, 4 finishes (polished, satin, brushed, matte), and custom tints.
 - **Weight and cost**: metal weight from the exact mesh volume, a comparison across all metals, total carats, a minimum wall-thickness check, and an optional price per gram.
+- **Ready to make?** (Export tab): the checks a caster and a stone setter would make, done on the geometry. It flags a stone whose tip comes out the inside or back of the piece, a sunk seat with less than 0.3 mm of metal to the edge (or breaking through it), stones that overlap or whose seats have less than 0.1 mm of metal between them, very little metal under a stone, and prongs thinner than 0.7 mm. Each item can show its stones, and errors also show a note on the view. The cluster and scatter tools keep to these rules: cluster petals and the stones between them are spaced by their real outlines, and scattered stones stay clear of the band's edges.
 - **Sizing**: a US / EU (IL) / UK / JP size chart, a guide to measuring your finger, and an on-screen ring measurer calibrated with a bank card. On phones the card stands upright, so it fits the screen.
 - **Render (path traced)**: a photo-real image of the current view, like a Blender (Cycles) render. Light bounces between metal, stones and floor; stones refract with their real index of refraction and tint with depth. Soft white light panels above and behind the camera give the stones bright reflections, as a jeweller's lightbox does. Choose quality (Draft, Good, Best), size (up to 3600 px), frame (as on screen, square, 4:5, 3:2), depth of field and a studio or transparent background. The image refines progressively, and you can save the PNG at any time.
 - **See it for real (AR)**, the cube button on the view:
@@ -79,13 +80,13 @@ npm run build
 
 ```
 src/
-  geometry/   ring mesh (parametric grid), plates, openwork, filters, stamp masks (SDF), stone settings, noise
+  geometry/   ring mesh (parametric grid), plates, openwork, filters, stamp masks (SDF), stone settings, outline spacing, noise
   gems/       cut generators and the ray-traced gem shader
   scene/      three.js / react-three-fiber viewer, ring, stones, inlay textures, pointer & touch interaction
   home/       home page (pieces, collections) and the New piece modal
   styles/     design tokens (tokens.css) and shared jl- components (components.css)
   ui/         editor panels: Shape, Filters, Stones, Metal, Size, Export
-  export/     STL / 3MF / OBJ / GLB writers, the merged metal solid with stone seats, weight report, photo export
+  export/     STL / 3MF / OBJ / GLB writers, the merged metal solid with stone seats, the "ready to make?" check, weight report, photo export
   render/     path-traced studio render (three-gpu-pathtracer)
   ar/         AR: try-on with hand and face tracking, and placing the piece in your room (WebXR, Quick Look)
   storage/    IndexedDB projects and collections, share links, .jlab files

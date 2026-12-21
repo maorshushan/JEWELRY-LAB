@@ -207,8 +207,8 @@ export const STARTERS: StarterDesign[] = [
       metal: { id: "y18", finish: "satin", customColor: null },
       filters: [makeFilter("hammered", { size: 2.2, depth: 0.22 })],
       stones: [
-        makeStone({ size: 2, setting: "flush", u: 0.25, v: -0.12 }),
-        makeStone({ size: 1.6, setting: "flush", u: 0.3, v: 0.15 }),
+        makeStone({ size: 2, setting: "flush", u: 0.25, v: -0.07 }),
+        makeStone({ size: 1.6, setting: "flush", u: 0.3, v: 0.09 }),
         makeStone({ size: 1.3, setting: "flush", u: 0.18, v: 0.08, gem: "sapphire" }),
         makeStone({ size: 1.8, setting: "flush", u: 0.62, v: -0.05 }),
         makeStone({ size: 1.2, setting: "flush", u: 0.9, v: 0.12, gem: "champagne" }),
