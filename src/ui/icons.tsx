@@ -51,5 +51,10 @@ export const UI = {
   app: () => S(<><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M12 8v6.5M9.2 11.8 12 14.6l2.8-2.8M10.5 18.5h3" /></>),
   light: () => S(<><path d="M9 17.5h6M10 20.5h4" /><path d="M12 3.5a5.5 5.5 0 0 0-3.3 9.9c.6.5 1 1.2 1 2V15.5h4.6v-.1c0-.8.4-1.5 1-2A5.5 5.5 0 0 0 12 3.5z" /></>),
   studio: () => S(<><circle cx="12" cy="12" r="3" /><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" /></>),
+  layers: () => S(<><path d="m12 4 8.5 4.5L12 13 3.5 8.5z" /><path d="m3.5 12.5 8.5 4.5 8.5-4.5" /><path d="m3.5 16 8.5 4.5 8.5-4.5" /></>),
+  eye: () => S(<><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></>, 16),
+  eyeOff: () => S(<><path d="M4 4l16 16" /><path d="M9.9 5.8A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.4M6.5 7.4A16.5 16.5 0 0 0 2.5 12S6 18.5 12 18.5c1.6 0 3-.4 4.2-1" /></>, 16),
+  grip: () => S(<><circle cx="9" cy="6.5" r=".9" fill="currentColor" /><circle cx="15" cy="6.5" r=".9" fill="currentColor" /><circle cx="9" cy="12" r=".9" fill="currentColor" /><circle cx="15" cy="12" r=".9" fill="currentColor" /><circle cx="9" cy="17.5" r=".9" fill="currentColor" /><circle cx="15" cy="17.5" r=".9" fill="currentColor" /></>, 16),
+  caret: () => S(<path d="m9 6 6 6-6 6" />, 14),
   trash: () => S(<><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5" /></>),
 };

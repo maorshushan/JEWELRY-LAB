@@ -239,7 +239,7 @@ export function buildRing(design: Design, res: Resolution, time = 0): RingBuild 
   let normalsDirty = false;
   const ctx: RingCtx = {
     NU, NV, R, theta, phi, thick, wid, prof, base, baseN, mask, pos, time, shape: s,
-    stones: design.stones,
+    stones: design.stones.filter((x) => !x.hidden),
     normals() {
       if (normalsDirty) {
         gridNormals(NU, NV, pos, curN, open);

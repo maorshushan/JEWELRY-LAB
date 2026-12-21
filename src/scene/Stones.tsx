@@ -130,7 +130,7 @@ export function Stones() {
   if (!build) return null;
   return (
     <group>
-      {stones.map((s) => (
+      {stones.filter((s) => !s.hidden).map((s) => (
         <group key={s.id}>
           <StoneInstance stone={s} build={build} twin={false} metal={metal} />
           {s.mirror && <StoneInstance stone={s} build={build} twin metal={metal} />}

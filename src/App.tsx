@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } 
 import { InstallPrompt } from "./ui/InstallPrompt";
 import { Viewer } from "./scene/Viewer";
 import { StudioPanel } from "./ui/StudioPanel";
+import { LayersButton, LayersPanel } from "./ui/LayersPanel";
 const ARModal = lazy(() => import("./ar/ARModal").then((m) => ({ default: m.ARModal })));
 import { useStore, type Tab } from "./store";
 import { ShapePanel } from "./ui/ShapePanel";
@@ -187,8 +188,10 @@ function Editor() {
             {ui.placing && <span className="pill glass accent">Tap the ring to place a stone · <button className="link" onClick={() => useStore.getState().setUI({ placing: false })}>Done</button></span>}
           </div>
           <StudioPanel />
+          <LayersPanel />
           {showAR && <Suspense fallback={null}><ARModal onClose={() => setShowAR(false)} /></Suspense>}
           <div className="stage-overlay bottom">
+            <LayersButton />
             <button className="fab" title="AR: try it on, or see it in your room" aria-label="AR: try it on, or see it in your room" onClick={() => setShowAR(true)}>{UI.ar()}</button>
             <button className={"fab" + (ui.studio ? " active" : "")} title="Studio: lighting and camera" aria-label="Studio: lighting and camera" aria-pressed={!!ui.studio} onClick={() => useStore.getState().setUI({ studio: ui.studio ? false : "light" })}>{UI.studio()}</button>
             <button className={"fab" + (ui.autoRotate ? " active" : "")} title="Turntable" aria-label="Turntable" onClick={() => useStore.getState().setUI({ autoRotate: !ui.autoRotate })}>{UI.rotate()}</button>

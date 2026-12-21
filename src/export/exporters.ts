@@ -37,7 +37,7 @@ export function buildParts(design: Design, res: Resolution = "export"): ExportPa
   const settings: THREE.BufferGeometry[] = [];
   const settingMetals: (string | null)[] = [];
   const stones: ExportParts["stones"] = [];
-  for (const s of design.stones) {
+  for (const s of design.stones.filter((x) => !x.hidden)) {
     for (const twin of s.mirror ? [false, true] : [false]) {
       const m = stoneMatrix(build, s, twin);
       const set = buildSetting(s);
@@ -91,7 +91,7 @@ export function weightReport(design: Design): WeightReport {
   const metalMm3 = bandMm3 + settingsMm3;
   const density = metalById(design.metal.id).density;
   let carats = 0, count = 0;
-  for (const s of design.stones) {
+  for (const s of design.stones.filter((x) => !x.hidden)) {
     const n = s.mirror ? 2 : 1;
     carats += caratWeight(s.cut, s.size, gemById(s.gem).density) * n * pieces;
     count += n * pieces;

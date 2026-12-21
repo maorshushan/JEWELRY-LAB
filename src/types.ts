@@ -5,6 +5,8 @@ export interface FilterInstance {
   type: string;
   enabled: boolean;
   params: Record<string, ParamValue>;
+  /** your own name for it, shown in the layers panel */
+  name?: string;
 }
 
 export interface ShapeParams {
@@ -106,6 +108,10 @@ export interface Stone {
   /** Stones added together (a pavé row, a cluster, a scatter) share a group: they select, move and change together. */
   group?: string;
   groupName?: string;
+  /** your own name for it, shown in the layers panel */
+  name?: string;
+  /** hidden stones stay in the design but are left out of the view, renders, exports and weight */
+  hidden?: boolean;
 }
 
 export interface Inlay {

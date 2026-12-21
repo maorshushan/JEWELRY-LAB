@@ -14,6 +14,7 @@ export interface UIState {
   interacting: boolean; // slider/stone drag in progress → draft geometry
   placing: boolean; // next tap on the band adds a stone
   multi: boolean; // taps on stones add them to (or take them from) a multiple selection
+  layers: boolean; // the layers panel is open
   moveStamp: boolean; // dragging on the piece moves the selected stamp filter
   showProjects: boolean;
   showMeasure: boolean;
@@ -118,6 +119,7 @@ export const useStore = create<Store>((set, get) => ({
     interacting: false,
     placing: false,
     multi: false,
+    layers: !isMobile && (typeof localStorage === "undefined" || localStorage.getItem("jl.layers") !== "0"),
     moveStamp: false,
     showProjects: false,
     showMeasure: false,
