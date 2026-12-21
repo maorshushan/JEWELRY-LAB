@@ -473,6 +473,8 @@ export function StonesPanel() {
   const stones = useStore((s) => s.design.stones);
   const selected = useStore((s) => s.selectedStone);
   const placing = useStore((s) => s.ui.placing);
+  const multi = useStore((s) => s.ui.multi);
+  const picked = useStore((s) => s.picked);
   const snap = useStore((s) => s.ui.snap);
   const mutate = useStore((s) => s.mutate);
   const stone = stones.find((s) => s.id === selected);
@@ -488,7 +490,11 @@ export function StonesPanel() {
         <button className={"btn" + (placing ? " active" : "")} onClick={() => useStore.getState().setUI({ placing: !placing })}>
           {placing ? "Tap the piece to place…" : "Tap to place"}
         </button>
+        {stones.length > 1 && <button className={"btn" + (multi ? " active" : "")} onClick={() => useStore.getState().setUI({ multi: !multi, placing: false })}>
+          {multi ? "Done selecting" : "Select several"}
+        </button>}
       </div>
+      {multi && <p className="hint">Tap stones on the piece or in the list to add them to the selection, or tap again to take them out. On a computer, shift-click does the same at any time.</p>}
       <p className="hint">Drag any stone to move it. Drag empty space to orbit the view, and pinch or scroll to zoom.</p>
       <Toggle
         label="Snap stones into line"
@@ -507,12 +513,41 @@ export function StonesPanel() {
               const n = s.group ? stones.filter((x) => x.group === s.group).length : 1;
               const active = s.id === selected || (!!s.group && s.group === selGroup);
               return (
-                <button key={s.id} className={"stone-chip" + (active ? " active" : "")} onClick={() => useStore.getState().select(s.id)}>
+                <button key={s.id} className={"stone-chip" + (active || picked.includes(s.id) ? " active" : "")} onClick={(e) => {
+                  const st = useStore.getState();
+                  if (multi || e.shiftKey || e.metaKey || e.ctrlKey) st.togglePick(s.id);
+                  else st.select(s.id);
+                }}>
                   <span className="dot" style={{ background: s.color ?? gemById(s.gem).color }} />
                   {s.group && n > 1 ? `${s.groupName ?? "Group"} · ${n}` : `${i + 1}. ${CUTS.find((c) => c.id === s.cut)?.name.split(" ")[0]} ${s.size.toFixed(1)}`}
                 </button>
               );
             })}
+          </div>
+        </Section>
+      )}
+      {picked.length > 0 && (
+        <Section title={`${picked.length} stone${picked.length === 1 ? "" : "s"} selected`}>
+          <p className="hint">Group them to move, change and delete them together, like a pavé row or a cluster.</p>
+          <div className="row">
+            <button className="btn primary" disabled={picked.length < 2} onClick={() => {
+              const g = uid();
+              const ids = picked;
+              mutate((d) => {
+                for (const s of d.stones) if (ids.includes(s.id)) { s.group = g; s.groupName = "Group"; }
+              });
+              useStore.getState().setUI({ multi: false });
+              useStore.getState().select(ids[0]);
+            }}>Group them</button>
+            <button className="btn danger" onClick={() => {
+              const ids = picked;
+              mutate((d) => void (d.stones = d.stones.filter((s) => !ids.includes(s.id))));
+              useStore.getState().select(null);
+            }}>Delete</button>
+            <button className="btn ghost" onClick={() => {
+              useStore.getState().select(null);
+              useStore.getState().setUI({ multi: false });
+            }}>Clear</button>
           </div>
         </Section>
       )}

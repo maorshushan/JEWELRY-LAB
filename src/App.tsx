@@ -133,13 +133,13 @@ function Editor() {
       } else if (mod && e.key.toLowerCase() === "s") {
         e.preventDefault();
         saveCurrent();
-      } else if ((e.key === "Delete" || e.key === "Backspace") && st.selectedStone) {
-        const ids = groupMembers(st.design.stones, st.selectedStone);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && (st.selectedStone || st.picked.length)) {
+        const ids = st.picked.length ? st.picked : groupMembers(st.design.stones, st.selectedStone);
         st.mutate((d) => void (d.stones = d.stones.filter((s) => !ids.includes(s.id))));
         st.select(null);
       } else if (e.key === "Escape") {
         st.select(null);
-        st.setUI({ placing: false });
+        st.setUI({ placing: false, multi: false });
       }
     };
     window.addEventListener("keydown", onKey);

@@ -13,6 +13,7 @@ export interface UIState {
   photo: boolean; // high-res still being rendered → finest geometry, no overlays
   interacting: boolean; // slider/stone drag in progress → draft geometry
   placing: boolean; // next tap on the band adds a stone
+  multi: boolean; // taps on stones add them to (or take them from) a multiple selection
   moveStamp: boolean; // dragging on the piece moves the selected stamp filter
   showProjects: boolean;
   showMeasure: boolean;
@@ -54,6 +55,8 @@ interface Store {
   lastKey: string | null;
   lastTime: number;
   selectedStone: string | null;
+  /** stones picked together (shift-click, or Select several): a multiple selection */
+  picked: string[];
   selectedFilter: string | null;
   projectId: string | null;
   dirty: boolean;
@@ -63,6 +66,8 @@ interface Store {
   undo(): void;
   redo(): void;
   select(stone: string | null): void;
+  /** add a stone (and its whole group) to the multiple selection, or take it out */
+  togglePick(stone: string): void;
   selectFilter(id: string | null): void;
   setUI(p: Partial<UIState>): void;
   setProject(id: string | null): void;
@@ -99,6 +104,7 @@ export const useStore = create<Store>((set, get) => ({
   lastKey: null,
   lastTime: 0,
   selectedStone: null,
+  picked: [],
   selectedFilter: null,
   projectId: typeof localStorage !== "undefined" ? localStorage.getItem("rs.projectId") : null,
   dirty: false,
@@ -111,6 +117,7 @@ export const useStore = create<Store>((set, get) => ({
     photo: false,
     interacting: false,
     placing: false,
+    multi: false,
     moveStamp: false,
     showProjects: false,
     showMeasure: false,
@@ -147,6 +154,7 @@ export const useStore = create<Store>((set, get) => ({
       future: [],
       lastKey: null,
       selectedStone: null,
+      picked: [],
       selectedFilter: null,
       dirty: !resetHistory,
     });
@@ -162,7 +170,21 @@ export const useStore = create<Store>((set, get) => ({
     set({ design: future[0], future: future.slice(1), past: [...past, design], lastKey: null });
   },
   select(stone) {
-    set({ selectedStone: stone });
+    set({ selectedStone: stone, picked: [] });
+  },
+  togglePick(id) {
+    const { design, selectedStone, picked } = get();
+    const members = (x: string | null) => {
+      const s = x && design.stones.find((q) => q.id === x);
+      if (!s) return [];
+      return s.group ? design.stones.filter((q) => q.group === s.group).map((q) => q.id) : [s.id];
+    };
+    // a single selection becomes the start of the multiple one
+    let next = picked.length ? [...picked] : members(selectedStone);
+    const m = members(id);
+    if (m.every((x) => next.includes(x))) next = next.filter((x) => !m.includes(x));
+    else next = [...next, ...m.filter((x) => !next.includes(x))];
+    set({ picked: next, selectedStone: null });
   },
   selectFilter(id) {
     set({ selectedFilter: id });

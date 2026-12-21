@@ -231,6 +231,12 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
         const r = hitRing();
         if (!r || s.distance <= r.distance + 2) {
           e.stopPropagation();
+          // Select several (or shift / ctrl / cmd): a tap adds the stone to the selection, or takes it out
+          if (st.ui.multi || e.shiftKey || e.ctrlKey || e.metaKey) {
+            st.togglePick(s.id);
+            if (st.ui.tab !== "stones") st.setUI({ tab: "stones" });
+            return;
+          }
           const stone = st.design.stones.find((x) => x.id === s!.id);
           const build = useRuntime.getState().build;
           let ox = 0, oy = 0, u = 0, v = 0;
@@ -244,13 +250,15 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
             oy = e.clientY - (rect.top + ((1 - c.y) / 2) * rect.height);
             if (Math.hypot(ox, oy) > 60) ox = oy = 0;
           }
-          const ids = groupMembers(st.design.stones, s.id);
+          // dragging one of several picked stones moves them all
+          const pickedDrag = st.picked.includes(s.id);
+          const ids = pickedDrag ? st.picked : groupMembers(st.design.stones, s.id);
           const start = [s.id, ...ids.filter((x) => x !== s!.id)].map((mid) => {
             const m = st.design.stones.find((x) => x.id === mid)!;
             return { id: mid, u: m.u, v: m.v };
           });
           drag = { key: "gesture:drag-" + s.id + "-" + performance.now(), id: s.id, twin: s.twin, pointer: e.pointerId, ox, oy, u, v, start };
-          st.select(s.id);
+          if (!pickedDrag) st.select(s.id);
           if (st.ui.tab !== "stones") st.setUI({ tab: "stones" });
           setControls(false);
           el.setPointerCapture?.(e.pointerId);
@@ -298,8 +306,8 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
       if (down && e.pointerId === down.pointer) {
         const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
         if (moved < 6 && performance.now() - down.t < 350) {
-          // a tap on empty space or the band clears the stone selection
-          useStore.getState().select(null);
+          // a tap on empty space or the band clears the stone selection (not while picking several)
+          if (!useStore.getState().ui.multi) useStore.getState().select(null);
         }
         down = null;
       }
