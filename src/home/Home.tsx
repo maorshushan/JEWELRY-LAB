@@ -145,7 +145,7 @@ export function Home() {
       }}
     >
       <header className="home-bar">
-        <div className="jl-wordmark">JEWELRY LAB<small>by Maor Shushan</small></div>
+        <h1 className="home-logo"><img className="jl-logo" src={import.meta.env.BASE_URL + "brand/jl-lockup.svg"} alt="JEWELRY LAB by Maor Shushan" height={44} /></h1>
         <div className="home-bar__actions">
           {canInstall && <button className="jl-btn jl-btn--ghost" onClick={showInstall} title="Install JEWELRY LAB as an app">{UI.app()}<span className="hide-sm">Install app</span></button>}
           <button className="jl-btn jl-btn--ghost" onClick={() => openGuide()} title="How pieces are made and what each part is called">{UI.book()}<span className="hide-sm">Guide</span></button>

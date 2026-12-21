@@ -8,7 +8,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
-      includeAssets: ['icons/*.png'],
+      includeAssets: ['icons/*.png', 'brand/*.svg'],
       manifest: {
         id: './',
         name: 'JEWELRY LAB',

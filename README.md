@@ -99,7 +99,8 @@ src/
   data/       metals, gems, inlays, ring sizes, presets, the jewellery guide
 public/hdr/   studio lighting maps
 public/models/  hand and face tracking models for AR try-on
-public/icons/ app icons and favicons (temporary JL monogram)
+public/brand/ the logo: JL monogram lockups, mark, app icon (SVG, letters outlined)
+public/icons/ app icons and favicons, rendered from public/brand/
 public/starters/  rendered thumbnails of the starter designs
 docs/         file-format.md: the .jlab format
 ```
@@ -126,3 +127,4 @@ Tech: React, TypeScript, Vite, three.js, @react-three/fiber and drei, postproces
 - The merged metal solid for 3D export is built with [Manifold](https://github.com/elalish/manifold) (`manifold-3d`), Apache License 2.0.
 - npm dependencies are under MIT, except `postprocessing` (Zlib license), and `@mediapipe/tasks-vision` and `manifold-3d` (Apache License 2.0).
 - Fonts: Fraunces and Manrope, bundled via `@fontsource-variable`, under the SIL Open Font License 1.1.
+- The logo in `public/brand/` is drawn from [Syne](https://gitlab.com/bonjour-monde/fonderie/syne-typeface) (The Syne Project Authors), under the SIL Open Font License 1.1, with its letters outlined. See [`public/brand/LICENSE-syne-OFL.txt`](public/brand/LICENSE-syne-OFL.txt).

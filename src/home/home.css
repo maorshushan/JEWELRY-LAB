@@ -133,3 +133,6 @@
   border: 2px dashed var(--accent); border-radius: var(--radius-lg); background: rgba(243, 234, 217, .82);
   font: 560 24px/1 var(--font-display); color: var(--accent); pointer-events: none;
 }
+.home-logo { margin: 0; line-height: 0; }
+.home-logo .jl-logo { height: 44px; }
+@media (max-width: 600px) { .home-logo .jl-logo { height: 36px; } }
