@@ -34,6 +34,13 @@ export interface ShapeParams {
   openwork?: OpenworkParams;
   /** the band splits into two strands on each shoulder and joins again under the top */
   split?: SplitParams;
+  /** take metal out of the inside of a band, or the back of a pendant or earring, to make it lighter */
+  hollow?: HollowParams;
+}
+
+export interface HollowParams {
+  enabled: boolean;
+  wall: number; // mm of metal left between the hollow and the outside (also the rails' and rim's width)
 }
 
 export interface SplitParams {

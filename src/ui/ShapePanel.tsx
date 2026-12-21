@@ -6,7 +6,14 @@ import { Section, Slider, TextInput, Toggle } from "./controls";
 import { describeSize, diameterToUs, usToDiameter } from "../data/sizes";
 import { openworkOf } from "../geometry/openwork";
 import { StampSourceControl } from "./StampSource";
-import type { Fitting, OpenFrame, OpenMotif, OpenworkParams, Outline, PlateParams, ShapeParams , SplitParams } from "../types";
+import type { Fitting, HollowParams, OpenFrame, OpenMotif, OpenworkParams, Outline, PlateParams, ShapeParams , SplitParams } from "../types";
+import { useMemo } from "react";
+import { HOLLOW_DEFAULT } from "../geometry/hollow";
+import { buildRing, meshVolume } from "../geometry/ring";
+import { metalById } from "../data/materials";
+import { kindInfo } from "../data/kinds";
+import { useDebounced } from "./ExportPanel";
+import type { Design } from "../types";
 
 const SPLIT_DEFAULT: SplitParams = { enabled: false, from: 75, to: 14, spread: 1.6, strand: 0.55 };
 
@@ -25,6 +32,40 @@ function SplitControls() {
         <Slider label="Joins again at" value={sp.to} min={0} max={sp.from - 10} step={1} unit="°" onChange={(v) => set({ to: v }, "to")} hint="0 = right at the top; more leaves the top whole for a head" />
         <Slider label="Opening" value={sp.spread} min={0.3} max={8} step={0.05} unit="mm" onChange={(v) => set({ spread: v }, "spread")} hint="Space between the strands at their widest" />
         <Slider label="Strand width" value={Math.round(sp.strand * 100)} min={25} max={75} step={1} unit="%" onChange={(v) => set({ strand: v / 100 }, "strand")} hint="Of the band's width" />
+      </>}
+    </Section>
+  );
+}
+
+/** Metal in the body (band or plate) alone, mm³. */
+function bodyVolume(d: Design) {
+  const b = buildRing(d, "normal");
+  return Math.abs(meshVolume(b.positions, b.index));
+}
+
+function HollowControls({ plate }: { plate: boolean }) {
+  const mutate = useStore((s) => s.mutate);
+  const design = useStore((s) => s.design);
+  const h = { ...HOLLOW_DEFAULT, ...design.shape.hollow };
+  const set = (patch: Partial<HollowParams>, key?: string) => mutate((d) => { d.shape.hollow = { ...HOLLOW_DEFAULT, ...d.shape.hollow, ...patch }; }, key ? "hollow-" + key : undefined);
+  const settled = useDebounced(design, 500);
+  const saving = useMemo(() => {
+    if (!settled.shape.hollow?.enabled) return null;
+    const hollow = bodyVolume(settled);
+    const solid = bodyVolume({ ...settled, shape: { ...settled.shape, hollow: { ...HOLLOW_DEFAULT, ...settled.shape.hollow, enabled: false } } });
+    const pieces = kindInfo(settled).pair ? 2 : 1;
+    const metal = metalById(settled.metal.id);
+    return { grams: ((solid - hollow) / 1000) * metal.density * pieces, pct: solid > 0 ? (100 * (solid - hollow)) / solid : 0, metal: metal.name, pair: pieces > 1 };
+  }, [settled]);
+  return (
+    <Section title={plate ? "Hollow back" : "Hollow inside"} open={h.enabled}>
+      <Toggle label={plate ? "Hollow out the back to save metal" : "Hollow out the inside to save metal"} value={h.enabled} onChange={(v) => set({ enabled: v })} />
+      {h.enabled && <>
+        <Slider label="Wall" value={h.wall} min={0.5} max={2} step={0.05} unit="mm" onChange={(v) => set({ wall: v }, "wall")} hint={plate ? "Metal left behind the front, and the width of the rim round the edge" : "Metal left under the outside, and the width of the rails along both edges"} />
+        {saving && (saving.grams > 0.005
+          ? <p className="hint">Saves about <b>{saving.grams.toFixed(2)} g</b> of {saving.metal}{saving.pair ? " for the pair" : ""} ({saving.pct.toFixed(0)}% of the {plate ? "body" : "band"}).</p>
+          : <p className="hint">{plate ? "The piece is too thin or too small to hollow with this wall." : "The band is too thin or too narrow to hollow with this wall: it needs to be thicker than the wall and wider than two rails."}</p>)}
+        <p className="hint">The hollow follows the outside, so the wall is the same everywhere. It stays clear of stones (deeper than their culets and setting feet){plate ? " and of an ear post" : ""}. Below 0.6 mm a casting may not fill.</p>
       </>}
     </Section>
   );
@@ -117,6 +158,7 @@ export function ShapePanel() {
         </Section>
       )}
       {isPlateKind(kind) && <PlateControls />}
+      {isPlateKind(kind) && !shape.openwork?.enabled && <HollowControls plate />}
       {!isPlateKind(kind) && <>
       <Section title="Band dimensions">
         <Slider label="Width" value={shape.width} min={1} max={wide ? 40 : 16} step={0.05} unit="mm" onChange={(v) => set("width", v)} />
@@ -126,6 +168,7 @@ export function ShapePanel() {
         <Slider label="Top concentration" value={shape.topFocus} min={0.5} max={14} step={0.1} onChange={(v) => set("topFocus", v)} hint="How quickly the band grows toward the top" />
       </Section>
       {(kind === "ring" || kind === "bracelet") && !(shape.gap ?? 0) && <SplitControls />}
+      {kind !== "hoops" && <HollowControls plate={false} />}
       {kind === "ring" && <Section title="Signet face">
         <Slider label="Flat top (shave)" value={shape.flatTop} min={0} max={Math.max(0.1, shape.topThickness - 0.6)} step={0.05} unit="mm" onChange={(v) => set("flatTop", v)} />
         <Slider label="Squareness" value={shape.plateau} min={0} max={1} step={0.01} onChange={(v) => set("plateau", v)} />

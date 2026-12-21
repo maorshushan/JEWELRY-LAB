@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { PLATE_KINDS, type Design, type Inlay, type ShapeParams } from "../types";
 import { buildPlate, plateMinWall } from "./plate";
 import { openworkMesh, openworkOf } from "./openwork";
+import { hollowBand, hollowOf } from "./hollow";
 import type { OpenworkParams } from "../types";
 
 /** Length of band (mm, measured as buildRing measures gaps) to leave out under an openwork centrepiece. */
@@ -107,6 +108,8 @@ export interface RingBuild {
   plate?: boolean;
   /** The body is replaced by extras[0] (an openwork pendant): shown, exported and weighed in its place. Its thinnest part, mm. */
   bodyless?: number;
+  /** Hollowed (inside of a band, back of a plate): the metal left over the hollow, mm. */
+  hollowWall?: number;
 }
 
 const indexCache = new Map<string, Uint32Array>();
@@ -424,7 +427,13 @@ export function buildRing(design: Design, res: Resolution, time = 0, strandOf?: 
       extras.push({ positions: b.positions, normals: b.normals, index: b.index });
     }
   }
-  return { NU, NV, open, theta0, span, taper, extras, positions: pos, normals, index: gridIndex(NU, NV, open), inlayMeshes, ctx };
+  const out: RingBuild = { NU, NV, open, theta0, span, taper, extras, positions: pos, normals, index: gridIndex(NU, NV, open), inlayMeshes, ctx };
+  const hollow = strandOf || design.kind === "hoops" ? null : hollowOf(design.shape);
+  if (hollow && hollowBand(out, design, hollow, (u, v) => sampleSurface(out, u, v), wid)) {
+    gridNormals(NU, NV, pos, normals, open);
+    out.hollowWall = hollow.wall;
+  }
+  return out;
 }
 
 /** A closed tube (with flat end caps) along path(t), t in 0..1. */
@@ -628,6 +637,7 @@ export function meshVolume(p: ArrayLike<number>, idx: ArrayLike<number> | null) 
 export function minWall(b: RingBuild) {
   if (b.bodyless !== undefined) return b.bodyless;
   if (b.plate) return plateMinWall(b);
+  const hw = b.hollowWall ?? Infinity;
   const { NU, NV, positions: p } = b;
   let min = Infinity;
   const rho = new Float32Array(NV);
@@ -650,5 +660,5 @@ export function minWall(b: RingBuild) {
       min = Math.min(min, rho[j] - lo);
     }
   }
-  return min;
+  return Math.min(min, hw);
 }

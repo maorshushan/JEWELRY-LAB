@@ -10,6 +10,7 @@ A browser-based studio for designing rings, bracelets, earrings and pendants. Sh
 - **New piece**: choose the type of jewelry (ring, pendant, earrings, hoop earrings or bracelet), a base shape or starter design, size, metal, name and collection. Your last choices are remembered for each type. A new piece opens with a *Surprise me* button in the middle of the view that rolls a random design to start from (as many times as you like); it goes away once you start editing.
 - **Base rings**: comfort, flat, D-shape, round and square wire, knife edge, concave, wide cigar, tapered solitaire, signets (small round, oval, square, large chunky, pinky), and statement shapes (bold dome, saddle). Every dimension can be edited in millimetres.
 - **Split shank** (Shape tab, rings and bangles): the band divides into two strands on both shoulders, easing out of the band and back in, and joins again under the top, where a head can sit. Set where the split starts and where it joins, the opening between the strands and their width. Filters carry on over both strands, and the export merges them into one solid.
+- **Hollowing** (Shape tab, optional, off by default): takes metal out of the inside of a ring or bangle, or the back of a pendant or earring, to make it lighter and cheaper to cast. The hollow follows the outside at a wall you choose (0.5 to 2 mm, 0.8 by default), so the wall is even everywhere, even under hammering or engraving. Rails along the band's edges, or a rim round the plate's outline, stay at full thickness. Under each stone the metal stays a wall deeper than its culet and setting feet, and round an ear post it stays solid. The panel shows how much metal it saves, the weight and *Thinnest wall* figures update, and the export solid stays watertight.
 - **Bracelets**: closed bangles (classic, round wire, flat, chunky, stacking) and open cuffs (wide, wire, tapered), in sizes XS to XL or any inside width, with an oval shape and an adjustable opening. The Size tab explains how to measure a hand for a bangle and a wrist for a cuff.
 - **Hoop earrings**: hoops (classic, tube, flat, large thin, graduated) and huggies from 6 to 70 mm, with an ear post (0.8 mm by default) across the opening and an oval option. Weight and metal cost cover the pair.
 - **Pendants**: discs (round disc, coin, oval, pebble) and shapes (heart, teardrop, star, flower, hexagon, shield, cushion, vertical bar) from 6 to 60 mm tall. Ten outlines, any width, thickness, front and back dome and edge roundness, and a jump ring or a bail with its own wire and loop size, which can be moved along the top. A warning shows when a loop, post or hook doesn't touch the metal. The Size tab has a size guide and a chain-length guide.
@@ -83,7 +84,7 @@ npm run build
 
 ```
 src/
-  geometry/   ring mesh (parametric grid), plates, openwork, filters, stamp masks (SDF), stone settings, outline spacing, noise
+  geometry/   ring mesh (parametric grid), plates, openwork, filters, stamp masks (SDF), stone settings, hollowing, outline spacing, noise
   gems/       cut generators and the ray-traced gem shader
   scene/      three.js / react-three-fiber viewer, ring, stones, inlay textures, pointer & touch interaction
   home/       home page (pieces, collections) and the New piece modal

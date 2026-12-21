@@ -3,7 +3,8 @@ import type { Design, Outline, PlateParams, ShapeParams } from "../types";
 import { FILTERS, regionWeights, type RingCtx } from "./filters";
 import { smoothstep } from "./noise";
 import { openworkField, openworkMesh, openworkOf, openworkPieces } from "./openwork";
-import { RESOLUTIONS, defaultsOf, tube, type Resolution, type RingBuild } from "./ring";
+import { RESOLUTIONS, defaultsOf, sampleSurface, tube, type Resolution, type RingBuild } from "./ring";
+import { hollowOf, hollowPlate } from "./hollow";
 
 /**
  * Pendants and stud/drop earrings: a solid plate rather than a band.
@@ -449,10 +450,18 @@ export function buildPlate(design: Design, res: Resolution, time = 0): RingBuild
     extras.unshift(openworkMesh(ow, null, res === "export" || res === "high"));
     bodyless = Math.min(ow.wire, ow.thickness);
   }
-  return {
+  const out: RingBuild = {
     NU, NV, open: false, theta0: 0, span: Math.PI * 2, taper: new Float32Array(NU).fill(1), extras,
     positions: pos, normals, index, inlayMeshes: [], ctx, plate: true, bodyless,
   };
+  // hollow back: not for an openwork body, which is all wire already
+  const hollow = bodyless === undefined ? hollowOf(s) : null;
+  const post = hollow && p.fitting === "post" ? { x: fx, y: fy, r: wr + 0.5 } : null;
+  if (hollow && hollowPlate(out, design, hollow, (u, v) => sampleSurface(out, u, v), Nf, post)) {
+    plateNormals(NU, NV, pos, index, normals);
+    out.hollowWall = hollow.wall;
+  }
+  return out;
 }
 
 /** Thinnest wall of a plate: front-to-back at every point of the faces, and the edge thickness. */
