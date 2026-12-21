@@ -168,7 +168,7 @@ function Editor() {
         <button className="jl-btn jl-btn--ghost back-btn" onClick={() => goHome()} title="Back to your pieces (saves first)">
           {UI.back()}<span className="hide-sm">Pieces</span>
         </button>
-        <img className="jl-logo brand-mark hide-sm" src={import.meta.env.BASE_URL + "brand/jl-lockup.svg"} alt="JEWELRY LAB by Maor Shushan" height={32} />
+        <img className="jl-logo brand-mark hide-sm" src={import.meta.env.BASE_URL + "brand/jl-wordmark-credit.svg"} alt="JEWELRY LAB by Maor Shushan" width={222} height={38} />
         <input
           className="design-name"
           value={design.name}

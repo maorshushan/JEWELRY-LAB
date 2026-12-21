@@ -133,6 +133,12 @@
   border: 2px dashed var(--accent); border-radius: var(--radius-lg); background: rgba(243, 234, 217, .82);
   font: 560 24px/1 var(--font-display); color: var(--accent); pointer-events: none;
 }
-.home-logo { margin: 0; line-height: 0; }
-.home-logo .jl-logo { height: 44px; }
-@media (max-width: 600px) { .home-logo .jl-logo { height: 36px; } }
+.home-logo { margin: 0; line-height: 0; flex: 0 1 auto; min-width: 0; }
+.home-logo .jl-logo { width: 258px; height: auto; max-width: 100%; }
+.home-bar__actions { flex: none; }
+@media (max-width: 600px) {
+  .home-bar { gap: var(--space-3); padding-left: var(--space-3); padding-right: var(--space-3); }
+  .home-logo .jl-logo { width: 170px; }
+  .home-bar__actions { gap: var(--space-1); }
+  .home-bar__actions .jl-btn { padding: 0 var(--space-2); min-width: 40px; }
+}

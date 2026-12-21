@@ -145,7 +145,9 @@ export function Home() {
       }}
     >
       <header className="home-bar">
-        <h1 className="home-logo"><img className="jl-logo" src={import.meta.env.BASE_URL + "brand/jl-lockup.svg"} alt="JEWELRY LAB by Maor Shushan" height={44} /></h1>
+        <div className="home-logo">
+          <img className="jl-logo" src={import.meta.env.BASE_URL + "brand/jl-wordmark-credit.svg"} alt="JEWELRY LAB by Maor Shushan" width={328} height={56} />
+        </div>
         <div className="home-bar__actions">
           {canInstall && <button className="jl-btn jl-btn--ghost" onClick={showInstall} title="Install JEWELRY LAB as an app">{UI.app()}<span className="hide-sm">Install app</span></button>}
           <button className="jl-btn jl-btn--ghost" onClick={() => openGuide()} title="How pieces are made and what each part is called">{UI.book()}<span className="hide-sm">Guide</span></button>
@@ -156,7 +158,7 @@ export function Home() {
             e.target.value = "";
             if (f) openFile(f);
           }} />
-          <button className="jl-btn jl-btn--primary" onClick={() => setShowNew({})}>{UI.plus()}New piece</button>
+          <button className="jl-btn jl-btn--primary" onClick={() => setShowNew({})} aria-label="New piece">{UI.plus()}<span className="hide-sm">New piece</span></button>
         </div>
       </header>
 

@@ -99,7 +99,7 @@ src/
   data/       metals, gems, inlays, ring sizes, presets, the jewellery guide
 public/hdr/   studio lighting maps
 public/models/  hand and face tracking models for AR try-on
-public/brand/ the logo: JL monogram lockups, mark, app icon (SVG, letters outlined)
+public/brand/ the logo: JEWELRY LAB wordmark with credit, and the JL mark used only for favicons and app icons (SVG, letters outlined)
 public/icons/ app icons and favicons, rendered from public/brand/
 public/starters/  rendered thumbnails of the starter designs
 docs/         file-format.md: the .jlab format

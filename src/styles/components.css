@@ -1,5 +1,5 @@
 /* JEWELRY LAB components. Shared by the app and the design system (bundle.css). */
-/* the logo: an <img> of public/brand/jl-lockup.svg (or jl-mark.svg), sized by its height */
+/* the logo: an <img> of public/brand/jl-wordmark-credit.svg (the JL mark is only the favicon and app icon) */
 .jl-logo { display: block; width: auto; flex: none; }
 .jl-wordmark { font: 600 17px/1 var(--font-display); letter-spacing: 0.08em; color: var(--ink); white-space: nowrap; }
 .jl-wordmark small { display: block; margin-top: 3px; font: 500 11px/1.1 var(--font-sans); letter-spacing: 0.01em; color: var(--ink-muted); }
