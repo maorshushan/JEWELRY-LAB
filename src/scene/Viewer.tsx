@@ -304,18 +304,23 @@ function RuntimeBridge() {
 /** On phones, shift and zoom the rendered view so the ring stays visible above the bottom sheet. */
 function SheetFraming() {
   const sheet = useStore((s) => s.ui.sheet);
+  // photos, videos and spec-sheet views frame the piece in the whole view, not above the panel
+  const photo = useStore((s) => s.ui.photo);
   const { camera, size } = useThree();
   const cur = useRef({ off: 0, zoom: 1 });
   useFrame(() => {
     const cam = camera as THREE.PerspectiveCamera;
     const mobile = window.innerWidth <= 820;
     const sheetEl = document.querySelector(".sidepanel") as HTMLElement | null;
-    const sheetPx = mobile && sheet !== "closed" && sheetEl ? Math.min(sheetEl.getBoundingClientRect().height, size.height * 0.8) : 0;
+    const sheetPx = !photo && mobile && sheet !== "closed" && sheetEl ? Math.min(sheetEl.getBoundingClientRect().height, size.height * 0.8) : 0;
     const visible = Math.max(80, size.height - sheetPx);
     const tOff = sheetPx / 2;
     const tZoom = sheetPx ? Math.max(0.3, (visible / size.height) * 1.08) : 1;
     const c = cur.current;
-    if (Math.abs(c.off - tOff) < 0.3 && Math.abs(c.zoom - tZoom) < 0.002) {
+    if (photo) {
+      c.off = tOff;
+      c.zoom = tZoom;
+    } else if (Math.abs(c.off - tOff) < 0.3 && Math.abs(c.zoom - tZoom) < 0.002) {
       if (c.off === tOff && c.zoom === tZoom) return;
       c.off = tOff;
       c.zoom = tZoom;
