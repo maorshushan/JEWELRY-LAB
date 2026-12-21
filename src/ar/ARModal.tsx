@@ -108,18 +108,26 @@ function TryOnView({ mode, onClose }: { mode: TryOnMode; onClose: () => void }) 
   const host = useRef<HTMLDivElement>(null);
   const job = useRef<TryOn | null>(null);
   const [status, setStatus] = useState("Starting…");
+  const [progress, setProgress] = useState<number | undefined>(undefined);
   const [facing, setFacing] = useState<"user" | "environment">(mode === "ears" ? "user" : "environment");
+  const wanted = useRef(facing);
   useEffect(() => {
     let live = true;
-    startTryOn(host.current!, design, mode, (s) => live && setStatus(s))
-      .then((j) => { if (live) job.current = j; else j.stop(); })
-      .catch((e) => setStatus(e?.name === "NotAllowedError" ? "Camera access was blocked. Allow the camera for this site and try again." : "The camera couldn't start: " + (e?.message ?? e)));
+    startTryOn(host.current!, design, mode, (s, p) => { if (live) { setStatus(s); setProgress(p); } })
+      .then((j) => {
+        if (!live) return j.stop();
+        job.current = j;
+        // a camera switch tapped while loading
+        if (wanted.current !== (mode === "ears" ? "user" : "environment")) j.setFacing(wanted.current);
+      })
+      .catch((e) => live && setStatus(e?.name === "NotAllowedError" ? "Camera access was blocked. Allow the camera for this site and try again." : "The camera couldn't start: " + (e?.message ?? e)));
     return () => { live = false; job.current?.stop(); job.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const flip = () => {
     const f = facing === "user" ? "environment" : "user";
     setFacing(f);
+    wanted.current = f;
     job.current?.setFacing(f);
   };
   const photo = async () => {
@@ -134,7 +142,12 @@ function TryOnView({ mode, onClose }: { mode: TryOnMode; onClose: () => void }) 
   return createPortal(
     <div className="tryon">
       <div ref={host} className="tryon-stage" />
-      {status && <span className="pill glass tryon-status">{status}</span>}
+      {status && (
+        <span className="pill glass tryon-status" role="status">
+          {status}
+          {progress !== undefined && <span className="tryon-progress"><i style={{ width: `${Math.round(progress * 100)}%` }} /></span>}
+        </span>
+      )}
       <div className="tryon-bar">
         <button className="btn" onClick={onClose}>Close</button>
         <button className="btn" onClick={flip}>Switch camera</button>

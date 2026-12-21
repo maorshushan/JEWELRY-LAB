@@ -28,17 +28,68 @@ const MODELS = {
   face: import.meta.env.BASE_URL + "models/face_landmarker.task",
 };
 
-async function loadTracker(mode: TryOnMode): Promise<HandLandmarker | FaceLandmarker> {
-  const vision = await import("@mediapipe/tasks-vision");
-  const fileset = { wasmLoaderPath, wasmBinaryPath };
-  const make = async (delegate: "GPU" | "CPU") =>
-    mode === "ears"
-      ? vision.FaceLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: MODELS.face, delegate }, runningMode: "VIDEO", numFaces: 1 })
-      : vision.HandLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: MODELS.hand, delegate }, runningMode: "VIDEO", numHands: 1 });
+// approximate sizes, for the progress bar when the server doesn't say (compressed responses)
+const SIZES = { wasm: 14_754_812, hand: 7_819_105, face: 3_758_596 };
+
+/** Download a file, reporting bytes as they arrive. */
+async function fetchBytes(url: string, expected: number, onBytes: (n: number, total: number) => void) {
+  const res = await fetch(url);
+  if (!res.ok || !res.body) throw new Error(`Couldn't download ${url.split("/").pop()} (${res.status})`);
+  const len = Number(res.headers.get("content-length"));
+  const total = !res.headers.get("content-encoding") && len > 0 ? len : expected;
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    got += value.length;
+    onBytes(got, Math.max(total, got));
+  }
+  const out = new Uint8Array(got);
+  let o = 0;
+  for (const c of chunks) { out.set(c, o); o += c.length; }
+  return out;
+}
+
+/** The tracking engine and model, downloaded once per visit (the service worker keeps them after). */
+const files: Partial<Record<"hand" | "face", Promise<{ wasm: Uint8Array; model: Uint8Array }>>> = {};
+let fileProgress: ((f: number) => void) | null = null;
+function trackerFiles(kind: "hand" | "face") {
+  return (files[kind] ??= (async () => {
+    const got = { wasm: 0, model: 0 }, total = { wasm: SIZES.wasm, model: SIZES[kind] };
+    const report = () => fileProgress?.((got.wasm + got.model) / (total.wasm + total.model));
+    const [wasm, model] = await Promise.all([
+      fetchBytes(wasmBinaryPath, SIZES.wasm, (n, t) => { got.wasm = n; total.wasm = t; report(); }),
+      fetchBytes(MODELS[kind], SIZES[kind], (n, t) => { got.model = n; total.model = t; report(); }),
+    ]);
+    return { wasm, model };
+  })().catch((e) => { delete files[kind]; throw e; }));
+}
+
+async function loadTracker(mode: TryOnMode, onProgress: (f: number) => void): Promise<HandLandmarker | FaceLandmarker> {
+  const kind = mode === "ears" ? "face" : "hand";
+  fileProgress = onProgress;
+  const [vision, { wasm, model }] = await Promise.all([import("@mediapipe/tasks-vision"), trackerFiles(kind)]);
+  fileProgress = null;
+  onProgress(1);
+  const wasmUrl = URL.createObjectURL(new Blob([wasm as BlobPart], { type: "application/wasm" }));
+  const fileset = { wasmLoaderPath, wasmBinaryPath: wasmUrl };
+  const make = async (delegate: "GPU" | "CPU") => {
+    const baseOptions = { modelAssetBuffer: model, delegate };
+    return mode === "ears"
+      ? vision.FaceLandmarker.createFromOptions(fileset, { baseOptions, runningMode: "VIDEO", numFaces: 1 })
+      : vision.HandLandmarker.createFromOptions(fileset, { baseOptions, runningMode: "VIDEO", numHands: 1 });
+  };
+  // some phones never finish setting up the GPU path: fall back to the CPU after a while
+  const timeout = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
   try {
-    return await make("GPU");
+    return await timeout(make("GPU"), 12000);
   } catch {
     return await make("CPU");
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(wasmUrl), 30000);
   }
 }
 
@@ -65,9 +116,12 @@ export async function startTryOn(
   host: HTMLDivElement,
   design: Design,
   mode: TryOnMode,
-  onStatus: (s: string) => void,
+  onStatus: (s: string, progress?: number) => void,
 ): Promise<TryOn> {
   onStatus("Starting the camera…");
+  // download the tracking files while the camera starts
+  let loaded = 0;
+  const loading = loadTracker(mode, (f) => { loaded = f; });
   const video = document.createElement("video");
   video.playsInline = true;
   video.muted = true;
@@ -85,10 +139,23 @@ export async function startTryOn(
     await video.play();
     host.classList.toggle("mirrored", facing === "user");
   };
-  await openCamera();
-
-  onStatus("Loading hand and face tracking…");
-  const tracker = await loadTracker(mode);
+  let tracker: HandLandmarker | FaceLandmarker;
+  try {
+    await openCamera();
+    // keep the bar moving until the tracker is ready
+    const tick = setInterval(() => onStatus(loaded < 1 ? `Loading ${mode === "ears" ? "face" : "hand"} tracking… ${Math.round(loaded * 100)}%` : "Getting tracking ready…", loaded), 150);
+    try {
+      tracker = await loading;
+    } finally {
+      clearInterval(tick);
+    }
+  } catch (e) {
+    (stream as MediaStream | null)?.getTracks().forEach((t: MediaStreamTrack) => t.stop());
+    loading.then((t) => t.close(), () => {});
+    video.remove();
+    canvas.remove();
+    throw e;
+  }
 
   // three.js overlay: an orthographic camera in video pixels, y up
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
@@ -151,9 +218,26 @@ export async function startTryOn(
     g.visible = true;
   };
 
+  // Some phones pause the camera picture while the tracker is being set up, or end its track.
+  // Nudge it back (and reopen the camera if needed) instead of waiting for a camera switch.
+  let stalledSince = 0, reopening = false;
+  const watchdog = () => {
+    const ended = !stream || stream.getVideoTracks().every((t) => t.readyState === "ended");
+    if (!video.paused && video.readyState >= 2 && !ended) { stalledSince = 0; return; }
+    const now = performance.now();
+    stalledSince ||= now;
+    if (!ended) video.play().catch(() => {});
+    if ((ended || now - stalledSince > 1500) && !reopening) {
+      reopening = true;
+      stalledSince = now;
+      openCamera().catch(() => {}).finally(() => { reopening = false; });
+    }
+  };
+
   const frame = () => {
     raf = requestAnimationFrame(frame);
-    if (video.readyState < 2) return;
+    watchdog();
+    if (video.readyState < 2) { onStatus("Starting the camera…"); return; }
     resize();
     const ts = performance.now();
     if (ts <= lastTs) return;

@@ -427,6 +427,9 @@ input[type="color"] { width: 44px; height: 36px; border: 1px solid var(--line); 
 .tryon-stage > video, .tryon-stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .tryon-stage.mirrored > video, .tryon-stage.mirrored > canvas { transform: scaleX(-1); }
 .tryon-status { position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); max-width: 90vw; text-align: center; }
+.tryon-status:has(.tryon-progress) { flex-direction: column; align-items: stretch; min-width: 220px; border-radius: 12px; }
+.tryon-progress { display: block; height: 4px; margin-top: 2px; border-radius: 2px; background: rgba(255,255,255,.25); overflow: hidden; }
+.tryon-progress i { display: block; height: 100%; background: currentColor; transition: width .15s; }
 .tryon-bar { display: flex; gap: 8px; justify-content: center; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); background: rgba(0,0,0,.6); }
 
 /* ---- Layers panel: base, filters and stones by group, floating at the left of the view ---- */
