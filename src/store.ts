@@ -18,6 +18,8 @@ export interface UIState {
   moveStamp: boolean; // dragging on the piece moves the selected stamp filter
   showProjects: boolean;
   showMeasure: boolean;
+  /** the jewellery guide: null = closed, "" = open at the start, or the entry to open at */
+  guide: string | null;
   quality: "auto" | "low" | "high";
   sparkle: number;
   snap: boolean; // dragged stones snap to rows, columns and the centre line
@@ -130,6 +132,7 @@ export const useStore = create<Store>((set, get) => ({
     moveStamp: false,
     showProjects: false,
     showMeasure: false,
+    guide: null,
     quality: "auto",
     sparkle: 1,
     snap: typeof localStorage === "undefined" || localStorage.getItem("jl.snap") !== "0",

@@ -10,6 +10,8 @@ import { FiltersPanel } from "./ui/FiltersPanel";
 import { StonesPanel } from "./ui/StonesPanel";
 import { MaterialPanel } from "./ui/MaterialPanel";
 import { MeasureModal, SizePanel } from "./ui/SizePanel";
+import { Guide } from "./ui/Guide";
+import { openGuide } from "./ui/Info";
 import { ExportPanel, ShareButton, useDebounced } from "./ui/ExportPanel";
 import { manufacturingCheck } from "./export/makeCheck";
 import { saveCurrent } from "./ui/ProjectsModal";
@@ -78,6 +80,7 @@ export default function App() {
     <>
       {view === "home" ? <Home /> : <Editor />}
       <InstallPrompt />
+      <Guide />
     </>
   );
 }
@@ -178,6 +181,7 @@ function Editor() {
           <button className={"btn" + (dirty || !projectId ? " primary" : "")} onClick={() => saveCurrent()} title="Save (Ctrl+S)">
             {dirty || !projectId ? UI.save() : UI.check()}<span className="hide-sm"> {projectId ? (dirty ? "Save" : "Saved") : "Save"}</span>
           </button>
+          <button className="icon-btn" title="Jewellery guide: how pieces are made and what each part is" aria-label="Jewellery guide" onClick={() => openGuide()}>{UI.book()}</button>
           <span className="hide-sm"><ShareButton /></span>
         </div>
       </header>

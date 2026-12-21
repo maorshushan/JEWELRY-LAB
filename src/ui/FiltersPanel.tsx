@@ -1,3 +1,4 @@
+import { Info } from "./Info";
 import { isPlateKind, kindOf } from "../data/kinds";
 import { useState } from "react";
 import { useStore } from "../store";
@@ -39,6 +40,10 @@ export function ParamControl({ def, value, onChange, params, setParams }: {
   }
 }
 
+
+/** Filters with their own entry in the jewellery guide. */
+const FILTER_INFO: Record<string, string> = { hammered: "hammered", milgrain: "milgrain", pattern: "engraving", floral: "engraving", stamp: "engraving" };
+
 function FilterCard({ f, index, count }: { f: FilterInstance; index: number; count: number }) {
   const def = FILTERS[f.type];
   const mutate = useStore((s) => s.mutate);
@@ -63,7 +68,7 @@ function FilterCard({ f, index, count }: { f: FilterInstance; index: number; cou
     <div className={"filter-card" + (selected ? " open" : "") + (f.enabled ? "" : " disabled")}>
       <div className="filter-head" onClick={() => useStore.getState().selectFilter(selected ? null : f.id)}>
         <span className="filter-icon">{def.icon}</span>
-        <span className="filter-name">{def.name}</span>
+        <span className="filter-name">{def.name}{FILTER_INFO[f.type] && <Info id={FILTER_INFO[f.type]} />}</span>
         <span className="filter-actions" onClick={(e) => e.stopPropagation()}>
           <button className="icon-btn" title="Move up" disabled={index === 0} onClick={() => move(-1)}>↑</button>
           <button className="icon-btn" title="Move down" disabled={index === count - 1} onClick={() => move(1)}>↓</button>
@@ -145,6 +150,7 @@ export function FiltersPanel() {
   return (
     <div className="panel">
       <Section
+        info="filters"
         title={`Filter stack (${filters.length})`}
         right={hasAnimated ? (
           <button className={"btn small" + (animate ? " active" : "")} onClick={() => useStore.getState().setUI({ animate: !animate })}>

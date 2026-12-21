@@ -1,3 +1,4 @@
+import { openGuide } from "../ui/Info";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   deleteCollection,
@@ -147,6 +148,7 @@ export function Home() {
         <div className="jl-wordmark">JEWELRY LAB<small>by Maor Shushan</small></div>
         <div className="home-bar__actions">
           {canInstall && <button className="jl-btn jl-btn--ghost" onClick={showInstall} title="Install JEWELRY LAB as an app">{UI.app()}<span className="hide-sm">Install app</span></button>}
+          <button className="jl-btn jl-btn--ghost" onClick={() => openGuide()} title="How pieces are made and what each part is called">{UI.book()}<span className="hide-sm">Guide</span></button>
           <button className="jl-btn jl-btn--ghost hide-sm" onClick={backup} disabled={!all.length} title="Download all pieces as a file">{UI.download()}Backup</button>
           <button className="jl-btn jl-btn--ghost" onClick={() => fileRef.current?.click()} title={`Open a ${FILE_EXT} file or restore a backup`}>{UI.upload()}<span className="hide-sm">Open</span></button>
           <input ref={fileRef} type="file" accept={`${FILE_EXT},application/json,.json`} hidden onChange={(e) => {

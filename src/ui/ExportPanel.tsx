@@ -1,3 +1,4 @@
+import { Info } from "./Info";
 import { useEffect, useMemo, useState } from "react";
 import { isMobileDevice, useStore } from "../store";
 import { metalById } from "../data/materials";
@@ -147,7 +148,7 @@ export function ExportPanel() {
   const cost = Number(price) > 0 ? Number(price) * report.grams : 0;
   return (
     <div className="panel">
-      <Section title="Metal weight">
+      <Section info="weight" title="Metal weight">
         <div className="weight-hero">
           <div className="big">{report.grams.toFixed(2)} <small>g</small></div>
           <div className="sub">{metal.name} · {(report.metalMm3 / 1000).toFixed(3)} cm³{report.pieces > 1 ? ` · pair, ${(report.grams / 2).toFixed(2)} g each` : ""}</div>
@@ -157,7 +158,7 @@ export function ExportPanel() {
           <div><span>Settings</span><b>{(report.settingsMm3 / 1000 * metal.density).toFixed(2)} g</b></div>
           <div><span>Stones</span><b>{report.stoneCount} · {report.carats.toFixed(2)} ct</b></div>
           <div><span>Size (W×H×D)</span><b>{report.dims.x.toFixed(1)}×{report.dims.y.toFixed(1)}×{report.dims.z.toFixed(1)} mm</b></div>
-          <div className={wallOk ? "" : "warn"}><span>Thinnest wall</span><b>{report.minWall.toFixed(2)} mm {wallOk ? "✓" : "⚠"}</b></div>
+          <div className={wallOk ? "" : "warn"}><span>Thinnest wall<Info id="wall-thickness" /></span><b>{report.minWall.toFixed(2)} mm {wallOk ? "✓" : "⚠"}</b></div>
         </div>
         {!wallOk && <p className="warn-box">Some areas are thinner than 0.8 mm, which may break or fail to cast. Increase the thickness or reduce the filter depth.</p>}
         <label className="ctl">
@@ -180,10 +181,10 @@ export function ExportPanel() {
           </tbody>
         </table>
       </Section>
-      <Section title="Ready to make?">
+      <Section info="make-check" title="Ready to make?">
         <MakeCheck issues={issues} wallOk={wallOk} hasStones={hasStones} />
       </Section>
-      <Section title="Export 3D model">
+      <Section info="export-formats" title="Export 3D model">
         <div className="export-modes" role="radiogroup" aria-label="What goes in the STL / 3MF / OBJ file">
           {EXPORT_MODES.map((m) => (
             <button key={m.id} role="radio" aria-checked={mode === m.id} className={mode === m.id ? "active" : ""} onClick={() => pickMode(m.id)}>
@@ -192,7 +193,7 @@ export function ExportPanel() {
           ))}
         </div>
         {mode !== "stones" && hasStones && (
-          <Toggle label="Cut stone seats and light holes" value={seats} onChange={(v) => { setSeats(v); localStorage.setItem("jl.exportSeats", v ? "1" : "0"); }} />
+          <Toggle info="seat" label="Cut stone seats and light holes" value={seats} onChange={(v) => { setSeats(v); localStorage.setItem("jl.exportSeats", v ? "1" : "0"); }} />
         )}
         <div className="export-grid">
           <button className="btn" disabled={!!busy || (mode === "stones" && !hasStones)} onClick={() => run("stl", () => exportSTL(design, mode, seats))}>
@@ -217,7 +218,7 @@ export function ExportPanel() {
       <Section title="Render">
         <RenderTool />
       </Section>
-      <Section title="Spec sheet for the jeweller">
+      <Section info="spec-sheet" title="Spec sheet for the jeweller">
         <SpecSheetTool />
       </Section>
       <Section title="360° video">

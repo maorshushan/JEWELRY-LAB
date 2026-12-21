@@ -1,3 +1,4 @@
+import { Info } from "./Info";
 import { isPlateKind, kindOf } from "../data/kinds";
 import { useStore } from "../store";
 import { FINISHES, INLAYS, INLAY_GROUPS, METALS, inlayById, metalById } from "../data/materials";
@@ -60,10 +61,10 @@ export function MaterialPanel() {
   const groups = [...new Set(METALS.map((m) => m.group))];
   return (
     <div className="panel">
-      <Section title="Metal">
+      <Section info="metal-types" title="Metal">
         {groups.map((g) => (
           <div key={g}>
-            <div className="mini-label">{g}</div>
+            <div className="mini-label">{g}{g === "Gold" && <Info id="karat" />}</div>
             <Swatches
               items={METALS.filter((m) => m.group === g).map((m) => ({ id: m.id, name: m.name, color: m.color, sub: `${m.density} g/cm³` }))}
               value={metal.id}
@@ -78,7 +79,7 @@ export function MaterialPanel() {
           onReset={metal.customColor ? () => mutate((d) => void (d.metal.customColor = null)) : undefined}
         />
       </Section>
-      <Section title="Finish">
+      <Section info="finish" title="Finish">
         <div className="chips">
           {(Object.keys(FINISHES) as (keyof typeof FINISHES)[]).map((k) => (
             <button key={k} className={"chip" + (metal.finish === k ? " active" : "")} onClick={() => mutate((d) => void (d.metal.finish = k))}>
@@ -87,7 +88,7 @@ export function MaterialPanel() {
           ))}
         </div>
       </Section>
-      {!plate && <Section title={`Inlays (${inlays.length})`} right={
+      {!plate && <Section info="inlay" title={`Inlays (${inlays.length})`} right={
         <button className="btn small primary" onClick={() => mutate((d) => void d.inlays.push({ id: uid(), material: "opal", center: 0, width: 0.45, depth: 0.5, arcCenter: 90, arcSpan: 360 }))}>＋ Add</button>
       }>
         {!inlays.length && <p className="empty">Inlay a channel of opal, wood, enamel, glow resin or a contrasting metal into the band.</p>}

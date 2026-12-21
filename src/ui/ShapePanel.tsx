@@ -24,7 +24,7 @@ function SplitControls() {
   const blocked = useStore((s) => !!(s.design.shape.openwork?.enabled && s.design.shape.openwork.cutBand));
   const set = (patch: Partial<SplitParams>, key?: string) => mutate((d) => { d.shape.split = { ...SPLIT_DEFAULT, ...d.shape.split, ...patch }; }, key ? "split-" + key : undefined);
   return (
-    <Section title="Split shank" open={sp.enabled}>
+    <Section info="split-shank" title="Split shank" open={sp.enabled}>
       <Toggle label="Split the band on the shoulders" value={sp.enabled} onChange={(v) => set({ enabled: v })} />
       {blocked && sp.enabled && <p className="hint">The openwork opens the band under it, so the split is off. Turn off Openwork › Open the band to use both.</p>}
       {sp.enabled && <>
@@ -58,10 +58,10 @@ function HollowControls({ plate }: { plate: boolean }) {
     return { grams: ((solid - hollow) / 1000) * metal.density * pieces, pct: solid > 0 ? (100 * (solid - hollow)) / solid : 0, metal: metal.name, pair: pieces > 1 };
   }, [settled]);
   return (
-    <Section title={plate ? "Hollow back" : "Hollow inside"} open={h.enabled}>
+    <Section info="hollowing" title={plate ? "Hollow back" : "Hollow inside"} open={h.enabled}>
       <Toggle label={plate ? "Hollow out the back to save metal" : "Hollow out the inside to save metal"} value={h.enabled} onChange={(v) => set({ enabled: v })} />
       {h.enabled && <>
-        <Slider label="Wall" value={h.wall} min={0.5} max={2} step={0.05} unit="mm" onChange={(v) => set({ wall: v }, "wall")} hint={plate ? "Metal left behind the front, and the width of the rim round the edge" : "Metal left under the outside, and the width of the rails along both edges"} />
+        <Slider info="wall-thickness" label="Wall" value={h.wall} min={0.5} max={2} step={0.05} unit="mm" onChange={(v) => set({ wall: v }, "wall")} hint={plate ? "Metal left behind the front, and the width of the rim round the edge" : "Metal left under the outside, and the width of the rails along both edges"} />
         {saving && (saving.grams > 0.005
           ? <p className="hint">Saves about <b>{saving.grams.toFixed(2)} g</b> of {saving.metal}{saving.pair ? " for the pair" : ""} ({saving.pct.toFixed(0)}% of the {plate ? "body" : "band"}).</p>
           : <p className="hint">{plate ? "The piece is too thin or too small to hollow with this wall." : "The band is too thin or too narrow to hollow with this wall: it needs to be thicker than the wall and wider than two rails."}</p>)}
@@ -93,7 +93,7 @@ export function ShapePanel() {
           ))}
         </div>
       </Section>}
-      <Section title={kind === "ring" ? "Base ring" : "Base shape"}>
+      <Section info="shank" title={kind === "ring" ? "Base ring" : "Base shape"}>
         {info.groups.map((g) => (
           <div key={g} className="base-group">
             <div className="mini-label">{g}</div>
@@ -117,6 +117,7 @@ export function ShapePanel() {
       </Section>
       {kind === "ring" && (
         <Section
+          info="ring-size"
           title="Ring size"
           right={<span className="pill">US {size.us} · EU {size.eu} · UK {size.uk || "–"}</span>}
         >
@@ -142,7 +143,7 @@ export function ShapePanel() {
         </Section>
       )}
       {kind === "hoops" && (
-        <Section title="Hoop size" right={<span className="pill">{info.short(shape.innerDiameter)}</span>}>
+        <Section info="hoop" title="Hoop size" right={<span className="pill">{info.short(shape.innerDiameter)}</span>}>
           <div className="chips">
             {info.sizes.map((o) => (
               <button key={o.value} className={"chip" + (Math.abs(shape.innerDiameter - o.value) < 0.3 ? " active" : "")} onClick={() => set("innerDiameter", o.value)}>
@@ -152,7 +153,7 @@ export function ShapePanel() {
           </div>
           <Slider label="Inside diameter" value={shape.innerDiameter} min={info.range[0]} max={info.range[1]} step={info.range[2]} unit="mm" onChange={(v) => set("innerDiameter", v)} />
           <Slider label="Oval" value={shape.oval ?? 1} min={1} max={1.6} step={0.01} onChange={(v) => set("oval", v)} hint="Stretch the hoop into an oval drop" />
-          <Slider label="Ear post" value={shape.post ?? 0.8} min={0.6} max={1.2} step={0.05} unit="mm" onChange={(v) => set("post", v)} hint="Standard ear wire is 0.8 mm (20 gauge)" />
+          <Slider info="post" label="Ear post" value={shape.post ?? 0.8} min={0.6} max={1.2} step={0.05} unit="mm" onChange={(v) => set("post", v)} hint="Standard ear wire is 0.8 mm (20 gauge)" />
           <Slider label="Opening" value={shape.gap ?? 2.8} min={1} max={8} step={0.1} unit="mm" onChange={(v) => set("gap", v)} hint="Where the post clicks into the hoop" />
           <p className="hint">Hoops are made as a pair: weight and price cover both earrings.</p>
         </Section>
@@ -160,7 +161,7 @@ export function ShapePanel() {
       {isPlateKind(kind) && <PlateControls />}
       {isPlateKind(kind) && !shape.openwork?.enabled && <HollowControls plate />}
       {!isPlateKind(kind) && <>
-      <Section title="Band dimensions">
+      <Section info="shank" title="Band dimensions">
         <Slider label="Width" value={shape.width} min={1} max={wide ? 40 : 16} step={0.05} unit="mm" onChange={(v) => set("width", v)} />
         <Slider label="Thickness" value={shape.thickness} min={0.8} max={wide ? 8 : 6} step={0.05} unit="mm" onChange={(v) => set("thickness", v)} />
         <Slider label="Top width" value={shape.topWidth} min={1} max={wide ? 50 : 22} step={0.05} unit="mm" onChange={(v) => set("topWidth", v)} />
@@ -169,16 +170,16 @@ export function ShapePanel() {
       </Section>
       {(kind === "ring" || kind === "bracelet") && !(shape.gap ?? 0) && <SplitControls />}
       {kind !== "hoops" && <HollowControls plate={false} />}
-      {kind === "ring" && <Section title="Signet face">
+      {kind === "ring" && <Section info="signet" title="Signet face">
         <Slider label="Flat top (shave)" value={shape.flatTop} min={0} max={Math.max(0.1, shape.topThickness - 0.6)} step={0.05} unit="mm" onChange={(v) => set("flatTop", v)} />
         <Slider label="Squareness" value={shape.plateau} min={0} max={1} step={0.01} onChange={(v) => set("plateau", v)} />
       </Section>}
-      <Section title="Profile (cross-section)">
+      <Section info="profile" title="Profile (cross-section)">
         <Slider label="Outer dome" value={shape.dome} min={0.08} max={2.5} step={0.01} onChange={(v) => set("dome", v)} hint="Low = flat top, 1 = round, 2 = knife edge" />
-        <Slider label="Inner comfort" value={shape.innerComfort} min={0.05} max={1.2} step={0.01} onChange={(v) => set("innerComfort", v)} />
+        <Slider info="comfort-fit" label="Inner comfort" value={shape.innerComfort} min={0.05} max={1.2} step={0.01} onChange={(v) => set("innerComfort", v)} />
         <Slider label="Edge roundness" value={shape.edge} min={0.08} max={2} step={0.01} onChange={(v) => set("edge", v)} />
         <Slider label="Concave" value={shape.concave} min={0} max={1} step={0.01} onChange={(v) => set("concave", v)} />
-        <Toggle label={kind === "hoops" ? "Filters keep inside smooth" : "Filters keep inside smooth (comfort fit)"} value={shape.protectInner} onChange={(v) => set("protectInner", v)} />
+        <Toggle info="comfort-fit" label={kind === "hoops" ? "Filters keep inside smooth" : "Filters keep inside smooth (comfort fit)"} value={shape.protectInner} onChange={(v) => set("protectInner", v)} />
       </Section>
       {kind !== "hoops" && <OpenworkSection plate={false} />}
       </>}
@@ -234,14 +235,14 @@ function PlateControls() {
           ))}
         </div>
       </Section>
-      <Section title="Body">
+      <Section info="plate" title="Body">
         <Slider label="Thickness" value={pl.thickness} min={0.6} max={4} step={0.05} unit="mm" onChange={(v) => setP("thickness", v)} hint="At the edge" />
         <Slider label="Front dome" value={pl.dome} min={0} max={4} step={0.05} unit="mm" onChange={(v) => setP("dome", v)} hint="0 = flat face; more = a puffy, pebble-like front" />
         <Slider label="Back dome" value={pl.backDome} min={0} max={3} step={0.05} unit="mm" onChange={(v) => setP("backDome", v)} hint="0 = flat back, the easiest to wear and to cast" />
         <Slider label="Edge roundness" value={pl.edge} min={0.1} max={1} step={0.01} onChange={(v) => setP("edge", v)} />
         <Toggle label="Filters keep the back smooth" value={shape.protectInner} onChange={(v) => mutate((d) => { d.shape.protectInner = v; }, "shape-protectInner")} />
       </Section>
-      <Section title="Fitting">
+      <Section info="fitting" title="Fitting">
         <div className="chips">
           {fittings.map(([id, name, hint]) => (
             <button key={id} title={hint} className={"chip" + (pl.fitting === id ? " active" : "")} onClick={() => setP("fitting", id)}>{name}</button>
@@ -249,7 +250,7 @@ function PlateControls() {
         </div>
         <p className="hint">{fittings.find((f) => f[0] === pl.fitting)?.[2]}</p>
         {pl.fitting !== "none" && <Slider label={wireLabel} value={pl.wire} min={0.6} max={2.5} step={0.05} unit="mm" onChange={(v) => setP("wire", v)} hint={pl.fitting === "post" || pl.fitting === "hook" ? "Standard ear wire is 0.8 mm (20 gauge)" : undefined} />}
-        {(pl.fitting === "loop" || pl.fitting === "bail") && <Slider label="Loop size" value={pl.loopSize} min={2} max={10} step={0.1} unit="mm" onChange={(v) => setP("loopSize", v)} hint="Inside; make it wider than your chain's clasp" />}
+        {(pl.fitting === "loop" || pl.fitting === "bail") && <Slider info="jump-ring" label="Loop size" value={pl.loopSize} min={2} max={10} step={0.1} unit="mm" onChange={(v) => setP("loopSize", v)} hint="Inside; make it wider than your chain's clasp" />}
         {pl.fitting !== "none" && <>
           <Slider label={pl.fitting === "post" ? "Post left / right" : "Move sideways"} value={pl.fitX ?? 0} min={-pl.width / 2} max={pl.width / 2} step={0.05} unit="mm" onChange={(v) => setP("fitX", v)} />
           <Slider label={pl.fitting === "post" ? "Post up / down" : "Move up / down"} value={pl.fitY ?? 0} min={pl.fitting === "post" ? -shape.innerDiameter / 2 : -shape.innerDiameter / 2} max={pl.fitting === "post" ? shape.innerDiameter / 2 : 3} step={0.05} unit="mm" onChange={(v) => setP("fitY", v)} hint={pl.fitting === "post" ? "From the centre of the back" : "From the top of the outline"} />
@@ -281,7 +282,7 @@ function OpenworkSection({ plate }: { plate: boolean }) {
       d.shape.openwork = { ...openworkOf(d.shape), [k]: v };
     }, "openwork-" + k);
   return (
-    <Section title={plate ? "Openwork" : "Openwork centrepiece"} open={o.enabled}>
+    <Section info="openwork" title={plate ? "Openwork" : "Openwork centrepiece"} open={o.enabled}>
       <Toggle label={plate ? "Pierced openwork body" : "Openwork on top"} value={o.enabled} onChange={(v) => setO("enabled", v)} />
       <p className="hint">
         {plate
@@ -322,7 +323,7 @@ function OpenworkSection({ plate }: { plate: boolean }) {
           <Slider label="Length" value={o.size} min={4} max={30} step={0.1} unit="mm" onChange={(v) => setO("size", v)} hint="Along the band" />
           <Slider label="Height" value={o.across} min={3} max={30} step={0.1} unit="mm" onChange={(v) => setO("across", v)} hint="Across the band" />
         </>}
-        <Slider label="Wire" value={o.wire} min={0.4} max={2} step={0.05} unit="mm" onChange={(v) => setO("wire", v)} hint="Width of the frame and motif lines; 0.6 mm or more casts well" />
+        <Slider info="openwork" label="Wire" value={o.wire} min={0.4} max={2} step={0.05} unit="mm" onChange={(v) => setO("wire", v)} hint="Width of the frame and motif lines; 0.6 mm or more casts well" />
         <Slider label="Thickness" value={o.thickness} min={0.5} max={3} step={0.05} unit="mm" onChange={(v) => setO("thickness", v)} />
         {!plate && <>
           <Slider label="Lift" value={o.lift} min={-1} max={3} step={0.05} unit="mm" onChange={(v) => setO("lift", v)} hint="Raise it off the band, or sink it in" />

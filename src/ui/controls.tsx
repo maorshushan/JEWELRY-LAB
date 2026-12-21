@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useStore } from "../store";
+import { Info } from "./Info";
 
 function endInteraction() {
   if (useStore.getState().ui.interacting) useStore.getState().setUI({ interacting: false });
@@ -16,8 +17,10 @@ export function Slider(props: {
   hint?: string;
   /** the slider doesn't change the piece (camera, lights): keep full-quality geometry while dragging */
   view?: boolean;
+  /** a guide entry explained by an (i) next to the label */
+  info?: string;
 }) {
-  const { label, value, min, max, step, unit, onChange, hint, view } = props;
+  const { label, value, min, max, step, unit, onChange, hint, view, info } = props;
   const [text, setText] = useState<string | null>(null);
   useEffect(() => {
     window.addEventListener("pointerup", endInteraction);
@@ -27,7 +30,7 @@ export function Slider(props: {
   const pct = ((value - min) / (max - min)) * 100;
   return (
     <label className="ctl slider" title={hint}>
-      <span className="ctl-label">{label}</span>
+      <span className="ctl-label">{label}{info && <Info id={info} />}</span>
       <span className="slider-row">
         <input
           type="range"
@@ -62,10 +65,10 @@ export function Slider(props: {
   );
 }
 
-export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({ label, value, onChange, info }: { label: string; value: boolean; onChange: (v: boolean) => void; info?: string }) {
   return (
     <label className="ctl toggle">
-      <span className="ctl-label">{label}</span>
+      <span className="ctl-label">{label}{info && <Info id={info} />}</span>
       <button type="button" role="switch" aria-checked={value} className={"switch" + (value ? " on" : "")} onClick={() => onChange(!value)}>
         <span />
       </button>
@@ -73,7 +76,8 @@ export function Toggle({ label, value, onChange }: { label: string; value: boole
   );
 }
 
-export function Select({ label, value, options, onChange }: {
+export function Select({ label, value, options, onChange, info }: {
+  info?: string;
   label: string;
   value: string;
   options: { value: string; label: string; group?: string }[];
@@ -82,7 +86,7 @@ export function Select({ label, value, options, onChange }: {
   const groups = [...new Set(options.map((o) => o.group ?? ""))];
   return (
     <label className="ctl select">
-      <span className="ctl-label">{label}</span>
+      <span className="ctl-label">{label}{info && <Info id={info} />}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         {groups.map((g) =>
           g ? (
@@ -121,12 +125,12 @@ export function TextInput({ label, value, onChange }: { label: string; value: st
   );
 }
 
-export function Section({ title, children, right, open: initial = true }: { title: string; children: ReactNode; right?: ReactNode; open?: boolean }) {
+export function Section({ title, children, right, open: initial = true, info }: { title: string; children: ReactNode; right?: ReactNode; open?: boolean; info?: string }) {
   const [open, setOpen] = useState(initial);
   return (
     <section className={"section" + (open ? " open" : "")}>
       <header onClick={() => setOpen(!open)}>
-        <h3>{title}</h3>
+        <h3>{title}{info && <Info id={info} />}</h3>
         <span className="section-right" onClick={(e) => e.stopPropagation()}>{right}</span>
         <span className="chev">{open ? "▾" : "▸"}</span>
       </header>

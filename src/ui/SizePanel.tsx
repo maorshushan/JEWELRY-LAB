@@ -36,7 +36,7 @@ function BraceletSize() {
   const around = Math.PI * (a + b) * (1 + (3 * h) / (10 + Math.sqrt(4 - 3 * h)));
   return (
     <div className="panel">
-      <Section title="Your size">
+      <Section info="ring-size" title="Your size">
         <div className="size-hero">
           <div><b>{info.short(d).split(" · ")[0]}</b><span>Size</span></div>
           <div><b>{d.toFixed(1)}</b><span>Inside width, mm</span></div>
@@ -99,7 +99,7 @@ function HoopSize() {
   ];
   return (
     <div className="panel">
-      <Section title="Hoop size">
+      <Section info="hoop" title="Hoop size">
         <div className="size-hero">
           <div><b>{d.toFixed(0)}</b><span>Inside, mm</span></div>
           <div><b>×2</b><span>A pair</span></div>
@@ -193,7 +193,7 @@ function PlateSize({ kind }: { kind: "pendant" | "earrings" }) {
         <p className="hint">Tap a row to use that size. Heights leave out the loop, bail, post or hook.</p>
       </Section>
       {kind === "pendant" ? (
-        <Section title="Chain length">
+        <Section info="chain-length" title="Chain length">
           <div className="table-wrap">
             <table className="size-table">
               <thead><tr><th>Chain cm</th><th>Where it sits</th></tr></thead>

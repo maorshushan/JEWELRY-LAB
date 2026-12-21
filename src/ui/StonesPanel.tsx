@@ -1,3 +1,4 @@
+import { Info } from "./Info";
 import { outlineGap } from "../geometry/outlineGap";
 import { girdleHeight } from "../geometry/settings";
 import { useEffect, useMemo, useState } from "react";
@@ -44,9 +45,10 @@ function Inspector({ stone }: { stone: Stone }) {
     <div className="inspector">
       <div className="row">
         <span className="pill">{grouped ? `${stone.groupName ?? "Group"} · ${members.length} stones · ≈${ct.toFixed(2)} ct` : `${gem.name} · ${stone.size.toFixed(1)} mm · ≈${ct.toFixed(2)} ct`}</span>
+        <Info id="carat" />
       </div>
       {grouped && <p className="hint">These stones were added together, so they move and change together. Ungroup them to edit one stone at a time.</p>}
-      <div className="mini-label">Cut</div>
+      <div className="mini-label">Cut<Info id="cuts" /></div>
       <div className="chips small">
         {CUTS.map((c) => (
           <button key={c.id} className={"chip" + (stone.cut === c.id ? " active" : "")} onClick={() => upd((s) => {
@@ -57,17 +59,17 @@ function Inspector({ stone }: { stone: Stone }) {
           </button>
         ))}
       </div>
-      <div className="mini-label">Gem</div>
+      <div className="mini-label">Gem<Info id="gems" /></div>
       <Swatches items={GEMS.map((g) => ({ id: g.id, name: g.name, color: g.color }))} value={stone.gem} onChange={(id) => upd((s) => {
         s.gem = id;
         s.color = undefined;
       })} />
       <ColorPick label="Custom tint" value={stone.color ?? gem.color} onChange={(c) => upd((s) => void (s.color = c), "color")} onReset={stone.color ? () => upd((s) => void (s.color = undefined)) : undefined} />
-      <Slider label={grouped ? "Size (this stone; the others scale with it)" : "Size"} value={stone.size} min={0.8} max={16} step={0.05} unit="mm" onChange={(v) => {
+      <Slider info="girdle" label={grouped ? "Size (this stone; the others scale with it)" : "Size"} value={stone.size} min={0.8} max={16} step={0.05} unit="mm" onChange={(v) => {
         const r = v / stone.size;
         upd((s) => void (s.size = Math.max(0.5, Math.min(16, s.size * r))), "size");
       }} />
-      <div className="mini-label">Setting</div>
+      <div className="mini-label">Setting<Info id="setting" /></div>
       <div className="chips small">
         {SETTINGS.map((st) => (
           <button key={st.id} className={"chip" + (stone.setting === st.id ? " active" : "")} onClick={() => upd((s) => void (s.setting = st.id))}>
@@ -77,6 +79,7 @@ function Inspector({ stone }: { stone: Stone }) {
       </div>
       <Select
         label="Setting metal"
+        info="setting-metal"
         value={stone.settingMetal ?? ""}
         options={[{ value: "", label: "Same as ring" }, ...METALS.map((m) => ({ value: m.id, label: m.name, group: m.group }))]}
         onChange={(v) => upd((s) => void (s.settingMetal = v || null))}
@@ -88,7 +91,7 @@ function Inspector({ stone }: { stone: Stone }) {
       <Slider label="Position across" value={stone.v} min={-0.5} max={0.5} step={0.005} onChange={(v) => by("v", v, -0.5, 0.5, "v")} />
       <Slider label="Rotation" value={stone.rotation} min={-180} max={180} step={1} unit="°" onChange={(v) => by("rotation", v, -360, 360, "rot")} />
       <Slider label="Tilt" value={stone.tilt} min={-60} max={60} step={1} unit="°" onChange={(v) => by("tilt", v, -60, 60, "tilt")} />
-      <Slider label="Height" value={stone.lift} min={-2} max={6} step={0.05} unit="mm" onChange={(v) => by("lift", v, -2, 6, "lift")} />
+      <Slider info="head" label="Height" value={stone.lift} min={-2} max={6} step={0.05} unit="mm" onChange={(v) => by("lift", v, -2, 6, "lift")} />
       <Toggle label="Mirror twin (symmetric)" value={stone.mirror} onChange={(v) => upd((s) => void (s.mirror = v))} />
       <div className="row">
         {grouped && <button className="btn ghost" onClick={() => {
@@ -262,7 +265,7 @@ function PaveTool() {
       <p className="hint">The see-through stones show where the row will go.{plate ? " On a pendant or stud the row follows the outline." : ""}</p>
       <Select label="Pattern" value={pattern} options={PAVE_PATTERNS.map((p) => ({ value: p.id, label: p.label }))} onChange={setPattern} />
       {pattern === "single" && <Select label="Cut" value={cut} options={CUTS.map((c) => ({ value: c.id, label: c.name }))} onChange={(x) => setCut(x as CutId)} />}
-      {closed && <Toggle label="Full eternity (all the way around)" value={eternity} onChange={setEternity} />}
+      {closed && <Toggle info="eternity" label="Full eternity (all the way around)" value={eternity} onChange={setEternity} />}
       {eternity && closed
         ? <p className="hint">{row.count} stones close the circle with {row.gap.toFixed(2)} mm between them.</p>
         : <Slider label="Stones" value={Math.min(count, row.fit)} min={1} max={Math.min(80, row.fit)} step={1} onChange={setCount} hint={closed ? `Up to ${row.fit} fit around without overlapping` : undefined} />}
@@ -614,7 +617,7 @@ export function StonesPanel() {
         }}
       />
       {stones.length > 0 && (
-        <Section title={`Stones (${stones.length})`} right={stones.length > 1 ? <button className="btn small danger" onClick={() => { mutate((d) => void (d.stones = [])); useStore.getState().select(null); }}>Clear all</button> : undefined}>
+        <Section info="stone-anatomy" title={`Stones (${stones.length})`} right={stones.length > 1 ? <button className="btn small danger" onClick={() => { mutate((d) => void (d.stones = [])); useStore.getState().select(null); }}>Clear all</button> : undefined}>
           <div className="stone-list">
             {stones.map((s, i) => {
               // a group shows as one chip, where its first stone is
@@ -666,17 +669,17 @@ export function StonesPanel() {
         </Section>
       )}
       {stone && !(selGroup && groupMembers(stones, selected).length > 1) && (
-        <Section title="Halo around this stone" open={false}>
+        <Section info="halo" title="Halo around this stone" open={false}>
           <HaloTool key={stone.id} stone={stone} />
         </Section>
       )}
-      <Section title="Pavé row" open={false}>
+      <Section info="pave" title="Pavé row" open={false}>
         <PaveTool />
       </Section>
-      <Section title="Cluster (flower, halo)" open={false}>
+      <Section info="cluster" title="Cluster (flower, halo)" open={false}>
         <ClusterTool />
       </Section>
-      <Section title="Scatter (starry night)" open={false}>
+      <Section info="scatter" title="Scatter (starry night)" open={false}>
         <ScatterTool />
       </Section>
     </div>
