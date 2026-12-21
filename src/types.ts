@@ -103,6 +103,9 @@ export interface Stone {
   /** mm offsets in the flat plane touching the surface at (u, v): x along the band, z across. Clusters use these to sit as one flat head. */
   ox?: number;
   oz?: number;
+  /** Stones added together (a pavé row, a cluster, a scatter) share a group: they select, move and change together. */
+  group?: string;
+  groupName?: string;
 }
 
 export interface Inlay {

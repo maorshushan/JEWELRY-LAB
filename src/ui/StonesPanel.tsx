@@ -6,6 +6,7 @@ import { useStore } from "../store";
 import { GEMS, METALS, gemById } from "../data/materials";
 import { CUTS, caratWeight, getCut } from "../gems/cuts";
 import { makeStone, uid } from "../data/presets";
+import { groupMembers, selectedGroup } from "../geometry/stoneGroups";
 import { ColorPick, Section, Select, Slider, Swatches, Toggle } from "./controls";
 import type { CutId, SettingType, Stone } from "../types";
 import { mulberry32 } from "../geometry/noise";
@@ -18,20 +19,31 @@ const SETTINGS: { id: SettingType; name: string }[] = [
   { id: "none", name: "Bare (glued)" },
 ];
 
+/** Edit the selected stone, or its whole group: positions, sizes and angles move by the same amount. */
 function Inspector({ stone }: { stone: Stone }) {
   const mutate = useStore((s) => s.mutate);
+  const stones = useStore((s) => s.design.stones);
+  const members = groupMembers(stones, stone.id);
+  const grouped = !!stone.group && members.length > 1;
   const upd = (fn: (s: Stone) => void, key?: string) =>
     mutate((d) => {
-      const s = d.stones.find((x) => x.id === stone.id);
-      if (s) fn(s);
+      for (const s of d.stones) if (members.includes(s.id)) fn(s);
     }, key ? stone.id + key : undefined);
+  // relative edits keep the group's own variety (sizes, spacing, angles)
+  const by = (k: "v" | "rotation" | "tilt" | "lift", to: number, lo: number, hi: number, key: string) => {
+    const dv = to - stone[k];
+    upd((s) => void (s[k] = Math.max(lo, Math.min(hi, s[k] + dv))), key);
+  };
   const gem = gemById(stone.gem);
-  const ct = caratWeight(stone.cut, stone.size, gem.density);
+  const ct = grouped
+    ? stones.filter((x) => members.includes(x.id)).reduce((a, x) => a + caratWeight(x.cut, x.size, gemById(x.gem).density) * (x.mirror ? 2 : 1), 0)
+    : caratWeight(stone.cut, stone.size, gem.density);
   return (
     <div className="inspector">
       <div className="row">
-        <span className="pill">{gem.name} · {stone.size.toFixed(1)} mm · ≈{ct.toFixed(2)} ct</span>
+        <span className="pill">{grouped ? `${stone.groupName ?? "Group"} · ${members.length} stones · ≈${ct.toFixed(2)} ct` : `${gem.name} · ${stone.size.toFixed(1)} mm · ≈${ct.toFixed(2)} ct`}</span>
       </div>
+      {grouped && <p className="hint">These stones were added together, so they move and change together. Ungroup them to edit one stone at a time.</p>}
       <div className="mini-label">Cut</div>
       <div className="chips small">
         {CUTS.map((c) => (
@@ -49,7 +61,10 @@ function Inspector({ stone }: { stone: Stone }) {
         s.color = undefined;
       })} />
       <ColorPick label="Custom tint" value={stone.color ?? gem.color} onChange={(c) => upd((s) => void (s.color = c), "color")} onReset={stone.color ? () => upd((s) => void (s.color = undefined)) : undefined} />
-      <Slider label="Size" value={stone.size} min={0.8} max={16} step={0.05} unit="mm" onChange={(v) => upd((s) => void (s.size = v), "size")} />
+      <Slider label={grouped ? "Size (this stone; the others scale with it)" : "Size"} value={stone.size} min={0.8} max={16} step={0.05} unit="mm" onChange={(v) => {
+        const r = v / stone.size;
+        upd((s) => void (s.size = Math.max(0.5, Math.min(16, s.size * r))), "size");
+      }} />
       <div className="mini-label">Setting</div>
       <div className="chips small">
         {SETTINGS.map((st) => (
@@ -64,22 +79,31 @@ function Inspector({ stone }: { stone: Stone }) {
         options={[{ value: "", label: "Same as ring" }, ...METALS.map((m) => ({ value: m.id, label: m.name, group: m.group }))]}
         onChange={(v) => upd((s) => void (s.settingMetal = v || null))}
       />
-      <Slider label="Position around" value={Math.round(stone.u * 360)} min={0} max={360} step={1} unit="°" onChange={(v) => upd((s) => void (s.u = v / 360), "u")} />
-      <Slider label="Position across" value={stone.v} min={-0.5} max={0.5} step={0.005} onChange={(v) => upd((s) => void (s.v = v), "v")} />
-      <Slider label="Rotation" value={stone.rotation} min={-180} max={180} step={1} unit="°" onChange={(v) => upd((s) => void (s.rotation = v), "rot")} />
-      <Slider label="Tilt" value={stone.tilt} min={-60} max={60} step={1} unit="°" onChange={(v) => upd((s) => void (s.tilt = v), "tilt")} />
-      <Slider label="Height" value={stone.lift} min={-2} max={6} step={0.05} unit="mm" onChange={(v) => upd((s) => void (s.lift = v), "lift")} />
+      <Slider label="Position around" value={Math.round(stone.u * 360)} min={0} max={360} step={1} unit="°" onChange={(v) => {
+        const du = v / 360 - stone.u;
+        upd((s) => void (s.u = (((s.u + du) % 1) + 1) % 1), "u");
+      }} />
+      <Slider label="Position across" value={stone.v} min={-0.5} max={0.5} step={0.005} onChange={(v) => by("v", v, -0.5, 0.5, "v")} />
+      <Slider label="Rotation" value={stone.rotation} min={-180} max={180} step={1} unit="°" onChange={(v) => by("rotation", v, -360, 360, "rot")} />
+      <Slider label="Tilt" value={stone.tilt} min={-60} max={60} step={1} unit="°" onChange={(v) => by("tilt", v, -60, 60, "tilt")} />
+      <Slider label="Height" value={stone.lift} min={-2} max={6} step={0.05} unit="mm" onChange={(v) => by("lift", v, -2, 6, "lift")} />
       <Toggle label="Mirror twin (symmetric)" value={stone.mirror} onChange={(v) => upd((s) => void (s.mirror = v))} />
       <div className="row">
+        {grouped && <button className="btn ghost" onClick={() => {
+          mutate((d) => {
+            for (const s of d.stones) if (members.includes(s.id)) { delete s.group; delete s.groupName; }
+          });
+        }}>Ungroup</button>}
         <button className="btn ghost" onClick={() => {
-          const copy = { ...structuredClone(stone), id: uid(), u: stone.u + 0.04 };
-          mutate((d) => void d.stones.push(copy));
-          useStore.getState().select(copy.id);
+          const g = grouped ? uid() : undefined;
+          const copies = stones.filter((x) => members.includes(x.id)).map((x) => ({ ...structuredClone(x), id: uid(), u: (x.u + 0.04) % 1, ...(g ? { group: g } : {}) }));
+          mutate((d) => void d.stones.push(...copies));
+          useStore.getState().select(copies.find((_c, i) => stones.filter((x) => members.includes(x.id))[i].id === stone.id)?.id ?? copies[0].id);
         }}>Duplicate</button>
         <button className="btn danger" onClick={() => {
-          mutate((d) => void (d.stones = d.stones.filter((s) => s.id !== stone.id)));
+          mutate((d) => void (d.stones = d.stones.filter((s) => !members.includes(s.id))));
           useStore.getState().select(null);
-        }}>Delete stone</button>
+        }}>{grouped ? "Delete group" : "Delete stone"}</button>
       </div>
     </div>
   );
@@ -227,7 +251,8 @@ function PaveTool() {
   }, [table, count, size, gap, center, rowV, setting, pattern, cut, accent, eternity, closed]);
   const markAdded = usePreview(row.stones);
   const add = () => {
-    mutate((d) => void d.stones.push(...row.stones.map((s) => ({ ...s, id: uid() }))));
+    const g = uid();
+    mutate((d) => void d.stones.push(...row.stones.map((s) => ({ ...s, id: uid(), group: g, groupName: "Pavé row" }))));
     markAdded();
   };
   return (
@@ -376,7 +401,8 @@ function ClusterTool() {
   }, [build, plate, centre, centreSize, petals, petalCut, petalSize, outward, second, secondCut, secondSize, gap, turn, u0, v0, setting, gemOk]);
   const markAdded = usePreview(stones);
   const add = () => {
-    mutate((d) => void d.stones.push(...stones.map((s) => ({ ...s, id: uid() }))));
+    const g = uid();
+    mutate((d) => void d.stones.push(...stones.map((s) => ({ ...s, id: uid(), group: g, groupName: "Cluster" }))));
     markAdded();
   };
   const cutOpts = CUTS.map((c) => ({ value: c.id, label: c.name }));
@@ -423,7 +449,8 @@ function ScatterTool() {
   const stones = useMemo(() => all.slice(0, Math.min(count, fit)), [all, count, fit]);
   const markAdded = usePreview(stones);
   const add = () => {
-    mutate((d) => void d.stones.push(...stones.map((s) => ({ ...s, id: uid() }))));
+    const g = uid();
+    mutate((d) => void d.stones.push(...stones.map((s) => ({ ...s, id: uid(), group: g, groupName: "Scatter" }))));
     markAdded();
   };
   return (
@@ -449,6 +476,7 @@ export function StonesPanel() {
   const snap = useStore((s) => s.ui.snap);
   const mutate = useStore((s) => s.mutate);
   const stone = stones.find((s) => s.id === selected);
+  const selGroup = selectedGroup(stones, selected);
   return (
     <div className="panel">
       <div className="toolbar-row">
@@ -473,17 +501,23 @@ export function StonesPanel() {
       {stones.length > 0 && (
         <Section title={`Stones (${stones.length})`} right={stones.length > 1 ? <button className="btn small danger" onClick={() => { mutate((d) => void (d.stones = [])); useStore.getState().select(null); }}>Clear all</button> : undefined}>
           <div className="stone-list">
-            {stones.map((s, i) => (
-              <button key={s.id} className={"stone-chip" + (s.id === selected ? " active" : "")} onClick={() => useStore.getState().select(s.id)}>
-                <span className="dot" style={{ background: s.color ?? gemById(s.gem).color }} />
-                {i + 1}. {CUTS.find((c) => c.id === s.cut)?.name.split(" ")[0]} {s.size.toFixed(1)}
-              </button>
-            ))}
+            {stones.map((s, i) => {
+              // a group shows as one chip, where its first stone is
+              if (s.group && stones.findIndex((x) => x.group === s.group) !== i) return null;
+              const n = s.group ? stones.filter((x) => x.group === s.group).length : 1;
+              const active = s.id === selected || (!!s.group && s.group === selGroup);
+              return (
+                <button key={s.id} className={"stone-chip" + (active ? " active" : "")} onClick={() => useStore.getState().select(s.id)}>
+                  <span className="dot" style={{ background: s.color ?? gemById(s.gem).color }} />
+                  {s.group && n > 1 ? `${s.groupName ?? "Group"} · ${n}` : `${i + 1}. ${CUTS.find((c) => c.id === s.cut)?.name.split(" ")[0]} ${s.size.toFixed(1)}`}
+                </button>
+              );
+            })}
           </div>
         </Section>
       )}
       {stone && (
-        <Section title="Selected stone">
+        <Section title={selGroup && groupMembers(stones, selected).length > 1 ? "Selected group" : "Selected stone"}>
           <Inspector stone={stone} />
         </Section>
       )}

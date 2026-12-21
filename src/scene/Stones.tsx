@@ -1,4 +1,5 @@
 import { useFrame } from "@react-three/fiber";
+import { selectedGroup } from "../geometry/stoneGroups";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { sampleSurface, type RingBuild } from "../geometry/ring";
@@ -34,7 +35,7 @@ function GemMesh({ stone }: { stone: Stone }) {
   const gem = gemById(stone.gem);
   const envCube = useRuntime((s) => s.envCube);
   const envRotation = useRuntime((s) => s.envRotation);
-  const selected = useStore((s) => s.selectedStone === stone.id);
+  const selected = useStore((s) => s.selectedStone === stone.id || (!!stone.group && selectedGroup(s.design.stones, s.selectedStone) === stone.group));
   const shader = useMemo(
     () => (cut.faceted ? gemMaterial(cut, stone.size < 2.6 ? 5 : 9) : null),
     [cut, stone.size < 2.6],
@@ -76,7 +77,7 @@ function GemMesh({ stone }: { stone: Stone }) {
 function StoneInstance({ stone, build, twin, metal }: { stone: Stone; build: RingBuild; twin: boolean; metal: MetalChoice }) {
   const groupRef = useRef<THREE.Group>(null);
   const cut = getCut(stone.cut);
-  const selected = useStore((s) => s.selectedStone === stone.id);
+  const selected = useStore((s) => s.selectedStone === stone.id || (!!stone.group && selectedGroup(s.design.stones, s.selectedStone) === stone.group));
   const matrix = useMemo(() => stoneMatrix(build, stone, twin), [build, stone, twin]);
   const settingGeom = useMemo(
     () => buildSetting(stone),

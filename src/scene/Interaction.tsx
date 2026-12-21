@@ -3,6 +3,7 @@ import { useEffect, type RefObject } from "react";
 import * as THREE from "three";
 import { hitToUV, nearestUVToRay, sampleSurface } from "../geometry/ring";
 import { snapStone } from "../geometry/snap";
+import { groupMembers } from "../geometry/stoneGroups";
 import { makeStone } from "../data/presets";
 import { useStore } from "../store";
 import { stoneMeshes, useRuntime } from "../runtime";
@@ -18,7 +19,21 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
     if (!el) return;
     const raycaster = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
-    type Drag = { key: string; id: string; twin: boolean; pointer: number; ox: number; oy: number; u: number; v: number };
+    /** `start` holds where every stone of the dragged stone's group began (the dragged one first). */
+    type Drag = { key: string; id: string; twin: boolean; pointer: number; ox: number; oy: number; u: number; v: number; start: { id: string; u: number; v: number }[] };
+    const down3 = new THREE.Vector3(0, 0, -1), up3 = new THREE.Vector3(0, 0, 1);
+    const groupRay = new THREE.Raycaster();
+    /** On a pendant or earring, move a point on the face by a flat offset and find it on the surface again. */
+    const movedOnPlate = (build: NonNullable<ReturnType<typeof useRuntime.getState>["build"]>, u: number, v: number, delta: THREE.Vector3) => {
+      const mesh = useRuntime.getState().ringMesh;
+      if (!mesh) return null;
+      const p = sampleSurface(build, u, v).pos.add(delta);
+      const front = p.z >= 0;
+      groupRay.set(new THREE.Vector3(p.x, p.y, front ? p.z + 50 : p.z - 50), front ? down3 : up3);
+      const hits = groupRay.intersectObject(mesh, false);
+      const h = hits.find((x) => x.faceIndex != null && x.face && (front ? x.face.normal.z > 0 : x.face.normal.z < 0)) ?? hits[0];
+      return h && h.faceIndex != null ? hitToUV(build, h.faceIndex, h.point) : null;
+    };
     let drag: Drag | null = null;
     let pending: { x: number; y: number } | null = null;
     let raf = 0;
@@ -93,18 +108,40 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
         const p = build.positions;
         let r = 0;
         for (let i = 0; i < p.length; i += 300) r = Math.max(r, Math.hypot(p[i], p[i + 1]));
-        const snapped = snapStone(build, st0.design.stones, drag.id, t.u, t.v, Math.max(0.45, r * 0.045));
+        const moving = new Set(drag.start.map((m) => m.id));
+        const snapped = snapStone(build, st0.design.stones.filter((x) => x.id === drag!.id || !moving.has(x.id)), drag.id, t.u, t.v, Math.max(0.45, r * 0.045));
         t = { u: snapped.u, v: snapped.v };
         useRuntime.getState().set({ snapGuides: snapped.guides.u === null && snapped.guides.v === null ? null : snapped.guides });
       }
       drag.u = t.u;
       drag.v = t.v;
-      const { id, twin, key } = drag;
+      const { id, twin, key, start } = drag;
+      const au = twin ? (((0.5 - t.u) % 1) + 1) % 1 : t.u, av = t.v;
+      // the rest of the group keeps its place relative to the dragged stone
+      const a0 = start[0];
+      const moved = new Map<string, { u: number; v: number }>();
+      if (start.length > 1 && build) {
+        if (build.plate) {
+          const delta = sampleSurface(build, au, av).pos.sub(sampleSurface(build, a0.u, a0.v).pos);
+          for (const m of start.slice(1)) {
+            const uv = movedOnPlate(build, m.u, m.v, delta);
+            if (uv) moved.set(m.id, uv);
+          }
+        } else {
+          const du = au - a0.u, dv = av - a0.v;
+          for (const m of start.slice(1)) moved.set(m.id, { u: (((m.u + du) % 1) + 1) % 1, v: Math.max(-0.5, Math.min(0.5, m.v + dv)) });
+        }
+      }
       useStore.getState().mutate((d) => {
-        const stone = d.stones.find((x) => x.id === id);
-        if (!stone) return;
-        stone.u = twin ? (((0.5 - t.u) % 1) + 1) % 1 : t.u;
-        stone.v = t.v;
+        for (const stone of d.stones) {
+          if (stone.id === id) {
+            stone.u = au;
+            stone.v = av;
+          } else {
+            const m = moved.get(stone.id);
+            if (m) { stone.u = m.u; stone.v = m.v; }
+          }
+        }
       }, key);
     };
     const hitStone = () => {
@@ -207,7 +244,12 @@ export function Interaction({ container }: { container: RefObject<HTMLDivElement
             oy = e.clientY - (rect.top + ((1 - c.y) / 2) * rect.height);
             if (Math.hypot(ox, oy) > 60) ox = oy = 0;
           }
-          drag = { key: "gesture:drag-" + s.id + "-" + performance.now(), id: s.id, twin: s.twin, pointer: e.pointerId, ox, oy, u, v };
+          const ids = groupMembers(st.design.stones, s.id);
+          const start = [s.id, ...ids.filter((x) => x !== s!.id)].map((mid) => {
+            const m = st.design.stones.find((x) => x.id === mid)!;
+            return { id: mid, u: m.u, v: m.v };
+          });
+          drag = { key: "gesture:drag-" + s.id + "-" + performance.now(), id: s.id, twin: s.twin, pointer: e.pointerId, ox, oy, u, v, start };
           st.select(s.id);
           if (st.ui.tab !== "stones") st.setUI({ tab: "stones" });
           setControls(false);

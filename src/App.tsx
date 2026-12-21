@@ -20,6 +20,7 @@ import { surprise } from "./ui/surprise";
 import { designFromHash } from "./storage/share";
 import { isPlateKind, kindInfo, kindOf } from "./data/kinds";
 import { fittingProblem, openworkPiecesOf } from "./geometry/plate";
+import { groupMembers } from "./geometry/stoneGroups";
 import { metalById } from "./data/materials";
 import { STARTERS } from "./data/presets";
 import { Icons, UI } from "./ui/icons";
@@ -133,8 +134,8 @@ function Editor() {
         e.preventDefault();
         saveCurrent();
       } else if ((e.key === "Delete" || e.key === "Backspace") && st.selectedStone) {
-        const id = st.selectedStone;
-        st.mutate((d) => void (d.stones = d.stones.filter((s) => s.id !== id)));
+        const ids = groupMembers(st.design.stones, st.selectedStone);
+        st.mutate((d) => void (d.stones = d.stones.filter((s) => !ids.includes(s.id))));
         st.select(null);
       } else if (e.key === "Escape") {
         st.select(null);
