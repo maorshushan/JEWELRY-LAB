@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { isMobileDevice, useStore } from "../store";
 import { metalById } from "../data/materials";
 import { export3MF, exportGLB, exportOBJ, exportSTL, savePhoto, thumbnail, weightReport, type ExportMode } from "../export/exporters";
-import { Section, Toggle } from "./controls";
+import { Section, Slider, Toggle } from "./controls";
 import { UI } from "./icons";
 import { RenderModal } from "./RenderModal";
 import { downloadPiece, FILE_EXT } from "../storage/pieceFile";
 import { useRuntime } from "../runtime";
 import { manufacturingCheck, type MakeIssue } from "../export/makeCheck";
+import type { TurntableFormat } from "../export/turntable";
 import { shareLink } from "../storage/share";
 
 export function useDebounced<T>(value: T, ms: number) {
@@ -17,6 +18,44 @@ export function useDebounced<T>(value: T, ms: number) {
     return () => clearTimeout(t);
   }, [value, ms]);
   return v;
+}
+
+/** A full turn of the piece as a video or a looping GIF, from the current view. */
+function TurntableTool() {
+  const design = useStore((s) => s.design);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState("");
+  const [seconds, setSeconds] = useState(6);
+  const go = async (format: TurntableFormat, size: number) => {
+    setBusy(format);
+    setError("");
+    setProgress(0);
+    try {
+      const { recordTurntable } = await import("../export/turntable");
+      await recordTurntable(design.name, { format, size, seconds, onProgress: setProgress });
+    } catch (e) {
+      setError((e as Error).message || String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <>
+      <p className="hint">The piece turns a full circle in the current view, lighting and background, cropped square for sharing.</p>
+      <Slider label="Length of one turn" value={seconds} min={3} max={12} step={1} unit="s" onChange={setSeconds} />
+      <div className="export-grid">
+        <button className="btn" disabled={!!busy} onClick={() => go("mp4", isMobileDevice ? 720 : 1080)}>
+          <b>Video</b><span>{busy === "mp4" ? `Recording… ${Math.round(progress * 100)}%` : `MP4, ${isMobileDevice ? 720 : 1080} px square`}</span>
+        </button>
+        <button className="btn" disabled={!!busy} onClick={() => go("gif", 480)}>
+          <b>GIF</b><span>{busy === "gif" ? `Recording… ${Math.round(progress * 100)}%` : "Looping, 480 px"}</span>
+        </button>
+      </div>
+      {busy && <p className="hint">Keep this tab open while it records.</p>}
+      {error && <p className="warn-box">{error}</p>}
+    </>
+  );
 }
 
 /** The manufacturing check: what a caster and setter would flag, with a way to find the stones. */
@@ -144,6 +183,9 @@ export function ExportPanel() {
       </Section>
       <Section title="Render">
         <RenderTool />
+      </Section>
+      <Section title="360° video">
+        <TurntableTool />
       </Section>
       <Section title="Quick photo">
         <PhotoTool name={design.name} />
